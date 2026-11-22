@@ -1,0 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --brand: 250 204 21;
+  --brand-soft: 254 243 199;
+  --paper: 250 247 240;
+  --card: 255 255 255;
+  --ink: 28 25 23;
+  --muted: 120 113 108;
+  --line: 231 226 218;
+  --danger: 220 38 38;
+}
+[data-theme='mint'] {
+  --brand: 52 211 153;
+  --brand-soft: 209 250 229;
+  --paper: 245 250 247;
+}
+[data-theme='sky'] {
+  --brand: 96 165 250;
+  --brand-soft: 219 234 254;
+  --paper: 246 248 252;
+}
+
+/* 字體大小：整頁跟著 rem 縮放 */
+html[data-size='standard'] { font-size: 15px; }
+html[data-size='large'] { font-size: 17px; }
+html[data-size='xlarge'] { font-size: 19px; }
+
+body {
+  background: rgb(var(--paper));
+  color: rgb(var(--ink));
+  font-family: 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', system-ui, sans-serif;
+}
+
+@layer components {
+  .card { @apply bg-card rounded-2xl border border-line p-5; }
+  .btn {
+    @apply inline-flex items-center gap-1 rounded-full border border-line bg-card px-4 py-1.5 text-sm font-medium
+      transition hover:border-ink/40 disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+  .btn-primary { @apply btn border-ink bg-ink text-white hover:bg-ink/85; }
+  .btn-brand { @apply btn border-brand bg-brand text-ink hover:brightness-95; }
+  .btn-danger { @apply btn border-danger/40 text-danger hover:border-danger; }
+  .input {
+    @apply w-full rounded-lg border border-line bg-card px-3 py-1.5 text-sm outline-none
+      focus:border-ink/50 focus:ring-2 focus:ring-brand/40;
+  }
+  .label { @apply mb-1 block text-xs text-muted; }
+  .seg { @apply inline-flex rounded-full bg-paper p-1 text-sm; }
+  .seg > button { @apply rounded-full px-3 py-1 text-muted; }
+  .seg > button[aria-pressed='true'] { @apply bg-ink text-white; }
+  .page-title { @apply text-3xl font-bold; }
+  .page-sub { @apply mt-1 text-sm text-muted; }
+  .chip { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs; }
+  .filter-btn { @apply rounded-full border border-line bg-card px-3 py-1 text-xs text-muted transition hover:border-ink/40; }
+  .filter-btn[aria-pressed='true'] { @apply border-ink bg-ink text-white; }
+}

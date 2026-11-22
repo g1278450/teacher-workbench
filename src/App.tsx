@@ -1,0 +1,79 @@
+import { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from './db';
+import { findNav, type PageKey } from './nav';
+import { useCurrentClassId, usePref, type FontSize, type Theme } from './lib/prefs';
+import { Sidebar } from './components/Sidebar';
+import { TopBar } from './components/TopBar';
+import { Onboarding } from './pages/Onboarding';
+import { Today } from './pages/Today';
+import { Roster } from './pages/Roster';
+import { ImportExcel } from './pages/ImportExcel';
+import { Settings } from './pages/Settings';
+import { ComingSoon } from './pages/ComingSoon';
+
+// 用網址 # 記住目前頁面，重新整理不會跳回首頁
+const readHash = (): PageKey => {
+  const k = location.hash.slice(1) as PageKey;
+  return findNav(k) ? k : 'today';
+};
+
+export default function App() {
+  const [page, setPage] = useState<PageKey>(readHash);
+  const [fontSize, setFontSize] = usePref<FontSize>('fontSize', 'standard', 'data-size');
+  const [theme, setTheme] = usePref<Theme>('theme', 'warm', 'data-theme');
+  const [classId, setClassId] = useCurrentClassId();
+  const classes = useLiveQuery(() => db.classes.toArray());
+
+  useEffect(() => {
+    const onHash = () => setPage(readHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const navigate = (p: PageKey) => {
+    location.hash = p;
+    setPage(p);
+    window.scrollTo(0, 0);
+  };
+
+  if (classes === undefined) return null; // 資料庫載入中
+  const cls = classes.find((c) => c.id === classId) ?? classes[0];
+  if (!cls) return <Onboarding onCreated={(id) => setClassId(id)} />;
+
+  const item = findNav(page)!;
+  let content;
+  switch (page) {
+    case 'today':
+      content = <Today cls={cls} onNavigate={navigate} />;
+      break;
+    case 'roster':
+      content = <Roster cls={cls} onNavigate={navigate} />;
+      break;
+    case 'import':
+      content = <ImportExcel cls={cls} onNavigate={navigate} />;
+      break;
+    case 'settings':
+      content = <Settings cls={cls} onSwitchClass={setClassId} />;
+      break;
+    default:
+      content = <ComingSoon item={item} />;
+  }
+
+  return (
+    <div className="flex min-h-screen">
+      <Sidebar page={page} onNavigate={navigate} />
+      <div className="min-w-0 flex-1">
+        <TopBar
+          classes={classes}
+          current={cls}
+          onSwitchClass={setClassId}
+          fontSize={fontSize}
+          onFontSize={setFontSize}
+          theme={theme}
+          onTheme={setTheme}
+        />
+        <main className="mx-auto max-w-6xl px-8 py-8">{content}</main>
+      </div>
+    </div>
+  );
+}

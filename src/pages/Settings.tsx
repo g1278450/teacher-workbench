@@ -1,0 +1,291 @@
+import { useEffect, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, deleteClass, DEFAULT_OPTIONS, type ClassInfo, type ClassOptions } from '../db';
+import { createDemoClass } from '../lib/demo';
+import { ClassForm, defaultClassDraft, type ClassDraft } from '../components/ClassForm';
+import { Modal } from '../components/Modal';
+import { useToast } from '../components/Toast';
+import { clearAllData, exportBackup, importBackup } from '../lib/backup';
+
+export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass: (id: number | null) => void }) {
+  const toast = useToast();
+  const classes = useLiveQuery(() => db.classes.toArray()) ?? [];
+  const counts = useLiveQuery(async () => {
+    const out: Record<number, number> = {};
+    for (const c of await db.classes.toArray()) out[c.id!] = await db.students.where('classId').equals(c.id!).count();
+    return out;
+  }) ?? {};
+
+  const toDraft = (c: ClassInfo): ClassDraft => {
+    const { id, createdAt, ...d } = c;
+    return d;
+  };
+  const [draft, setDraft] = useState<ClassDraft>(toDraft(cls));
+  useEffect(() => setDraft(toDraft(cls)), [cls]);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(toDraft(cls));
+
+  const [newClass, setNewClass] = useState<ClassDraft | null>(null);
+  const [danger, setDanger] = useState<null | { kind: 'deleteClass' | 'restore' | 'clear'; file?: File }>(null);
+  const [confirmText, setConfirmText] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const saveClass = async () => {
+    await db.classes.update(cls.id!, { ...draft, name: draft.name.trim() });
+    toast('班級資料已儲存');
+  };
+
+  const runDanger = async () => {
+    if (!danger) return;
+    try {
+      if (danger.kind === 'deleteClass') {
+        await deleteClass(cls.id!);
+        const other = classes.find((c) => c.id !== cls.id);
+        onSwitchClass(other?.id ?? null);
+        toast(`已刪除 ${cls.name}`);
+      } else if (danger.kind === 'restore' && danger.file) {
+        const r = await importBackup(danger.file);
+        const first = await db.classes.toCollection().first();
+        onSwitchClass(first?.id ?? null);
+        toast(`已還原 ${r.classes} 個班級、${r.students} 位學生`);
+      } else if (danger.kind === 'clear') {
+        await clearAllData();
+        onSwitchClass(null);
+      }
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+    setDanger(null);
+    setConfirmText('');
+  };
+
+  const dangerInfo = danger && {
+    deleteClass: {
+      title: `刪除 ${cls.name}？`,
+      body: `這個班級的 ${counts[cls.id!] ?? 0} 位學生和所有紀錄都會刪除。`,
+      word: cls.name,
+    },
+    restore: { title: '從備份還原？', body: `「${danger.file?.name}」會完全取代目前所有班級的資料。`, word: '還原' },
+    clear: { title: '清除所有資料？', body: '所有班級、學生、紀錄都會從這台電腦刪除。', word: '清除' },
+  }[danger.kind];
+
+  return (
+    <div className="max-w-3xl space-y-6">
+      <h1 className="page-title">設定與資料</h1>
+
+      <section className="card">
+        <h2 className="mb-4 font-bold">目前班級</h2>
+        <ClassForm value={draft} onChange={setDraft} />
+        <div className="mt-5 flex justify-end">
+          <button className="btn-primary" disabled={!dirty || !draft.name.trim()} onClick={saveClass}>
+            儲存變更
+          </button>
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="font-bold">我的班級</h2>
+          <div className="flex gap-2">
+            <button
+              className="btn"
+              title="建立一個 28 人的示範班級，可以先試玩各項功能"
+              onClick={async () => {
+                const id = await createDemoClass();
+                onSwitchClass(id);
+                toast('已建立示範班級');
+              }}
+            >
+              載入示範班級
+            </button>
+            <button className="btn" onClick={() => setNewClass(defaultClassDraft())}>
+              ＋ 新增班級
+            </button>
+          </div>
+        </div>
+        <ul className="divide-y divide-line">
+          {classes.map((c) => (
+            <li key={c.id} className="flex items-center justify-between py-2.5 text-sm">
+              <span>
+                <span className="font-medium">{c.name}</span>
+                <span className="ml-2 text-muted">
+                  {c.level}・{c.schoolYear} {c.semester}・{counts[c.id!] ?? 0} 人
+                </span>
+              </span>
+              {c.id === cls.id ? (
+                <span className="text-xs text-muted">使用中</span>
+              ) : (
+                <button className="text-xs underline-offset-2 hover:underline" onClick={() => onSwitchClass(c.id!)}>
+                  切換
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="card">
+        <h2 className="mb-1 font-bold">選項範本</h2>
+        <p className="mb-4 text-sm text-muted">新增或編輯學生時可以直接點選。只影響「{cls.name}」，已經填在學生身上的不會被改掉。</p>
+        <OptionList
+          label="幹部職務"
+          items={cls.options.roles}
+          onChange={(roles) => db.classes.update(cls.id!, { options: { ...cls.options, roles } })}
+        />
+        <div className="h-4" />
+        <OptionList
+          label="學生標籤"
+          hint="「需要關注」會出現在首頁的關注名單"
+          items={cls.options.tags}
+          onChange={(tags) => db.classes.update(cls.id!, { options: { ...cls.options, tags } })}
+        />
+        <div className="mt-4 text-right">
+          <button
+            className="text-xs text-muted underline-offset-2 hover:underline"
+            onClick={async () => {
+              await db.classes.update(cls.id!, { options: structuredClone(DEFAULT_OPTIONS) as ClassOptions });
+              toast('已恢復預設選項');
+            }}
+          >
+            恢復預設
+          </button>
+        </div>
+      </section>
+
+      <section className="card">
+        <h2 className="mb-1 font-bold">備份與還原</h2>
+        <p className="mb-4 text-sm text-muted">
+          資料只存在這台電腦的瀏覽器。清除瀏覽器資料、換電腦之前，一定要先備份。建議每週五備份一次。
+        </p>
+        <div className="flex gap-2">
+          <button
+            className="btn-brand"
+            onClick={async () => {
+              await exportBackup();
+              toast('備份檔已下載');
+            }}
+          >
+            下載備份檔
+          </button>
+          <button className="btn" onClick={() => fileRef.current?.click()}>
+            從備份檔還原
+          </button>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) setDanger({ kind: 'restore', file: f });
+            e.target.value = '';
+          }}
+        />
+      </section>
+
+      <section className="card border-danger/30">
+        <h2 className="mb-3 font-bold text-danger">危險區域</h2>
+        <div className="flex gap-2">
+          <button className="btn-danger" onClick={() => setDanger({ kind: 'deleteClass' })}>
+            刪除這個班級
+          </button>
+          <button className="btn-danger" onClick={() => setDanger({ kind: 'clear' })}>
+            清除所有資料
+          </button>
+        </div>
+      </section>
+
+      {newClass && (
+        <Modal
+          title="新增班級"
+          onClose={() => setNewClass(null)}
+          footer={
+            <>
+              <button className="btn" onClick={() => setNewClass(null)}>
+                取消
+              </button>
+              <button
+                className="btn-primary"
+                disabled={!newClass.name.trim()}
+                onClick={async () => {
+                  const id = await db.classes.add({ ...newClass, name: newClass.name.trim(), createdAt: Date.now() });
+                  setNewClass(null);
+                  onSwitchClass(id);
+                  toast(`已建立並切換到 ${newClass.name}`);
+                }}
+              >
+                建立
+              </button>
+            </>
+          }
+        >
+          <ClassForm value={newClass} onChange={setNewClass} />
+        </Modal>
+      )}
+
+      {danger && dangerInfo && (
+        <Modal
+          title={dangerInfo.title}
+          onClose={() => {
+            setDanger(null);
+            setConfirmText('');
+          }}
+          footer={
+            <>
+              <button className="btn" onClick={() => setDanger(null)}>
+                取消
+              </button>
+              <button className="btn-danger" disabled={confirmText.trim() !== dangerInfo.word} onClick={runDanger}>
+                確定
+              </button>
+            </>
+          }
+        >
+          <p className="text-sm">{dangerInfo.body}這個動作無法復原。</p>
+          <label className="label mt-4">
+            請輸入「<b className="text-ink">{dangerInfo.word}</b>」確認
+          </label>
+          <input className="input" autoFocus value={confirmText} onChange={(e) => setConfirmText(e.target.value)} />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function OptionList({ label, hint, items, onChange }: { label: string; hint?: string; items: string[]; onChange: (v: string[]) => void }) {
+  const [text, setText] = useState('');
+  const add = () => {
+    const parts = text
+      .split(/[、,，\n]+/)
+      .map((t) => t.trim())
+      .filter((t) => t && !items.includes(t));
+    if (parts.length) onChange([...items, ...parts]);
+    setText('');
+  };
+  return (
+    <div>
+      <div className="label">
+        {label}
+        {hint && <span className="ml-2 text-muted/70">{hint}</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {items.map((t) => (
+          <span key={t} className="chip gap-1 border border-line bg-paper py-1 pl-3 pr-1.5 text-sm">
+            {t}
+            <button className="text-muted hover:text-danger" aria-label={`移除 ${t}`} onClick={() => onChange(items.filter((x) => x !== t))}>
+              ×
+            </button>
+          </span>
+        ))}
+        <input
+          className="input w-36 py-1 text-xs"
+          placeholder="＋新增（Enter）"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && add()}
+          onBlur={() => text.trim() && add()}
+        />
+      </div>
+    </div>
+  );
+}

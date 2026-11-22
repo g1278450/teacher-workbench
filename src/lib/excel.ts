@@ -1,0 +1,109 @@
+import * as XLSX from 'xlsx';
+import type { Gender, Student } from '../db';
+
+// 名單欄位：Excel 表頭可以用這些名稱之一
+const FIELD_ALIASES: Record<string, string[]> = {
+  seatNo: ['座號', '座号', '號碼', '学号', '學號', 'No', 'no'],
+  name: ['姓名', '名字', '學生姓名', '学生姓名'],
+  gender: ['性別', '性别'],
+  height: ['身高', '身高(cm)', '身高cm'],
+  role: ['職務', '职务', '幹部', '干部'],
+  parentName: ['家長姓名', '家长姓名', '家長', '監護人'],
+  parentPhone: ['家長電話', '家长电话', '電話', '联系电话', '聯絡電話'],
+  address: ['地址', '住址', '居住地址', '通訊地址'],
+  groupNo: ['小組', '組別', '小組編號'],
+  note: ['備註', '备注'],
+};
+
+export const TEMPLATE_HEADERS = ['座號', '姓名', '性別', '身高', '職務', '小組', '家長姓名', '家長電話', '地址', '備註'];
+
+export type RosterRow = Omit<Student, 'id' | 'classId' | 'createdAt' | 'tags'> & {
+  _row: number; // Excel 第幾列（給老師對照）
+  _errors: string[];
+};
+
+export function downloadRosterTemplate() {
+  const ws = XLSX.utils.aoa_to_sheet([
+    TEMPLATE_HEADERS,
+    [1, '王小明', '男', 132, '班長', 1, '王大華', '0912-345-678', 'OO 市中山路 1 號', ''],
+    [2, '林小美', '女', 128, '學藝股長', 2, '林媽媽', '0923-456-789', 'OO 市民生路 2 號', '過敏體質'],
+  ]);
+  ws['!cols'] = TEMPLATE_HEADERS.map((h) => ({ wch: h === '備註' || h === '地址' ? 22 : 10 }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '班級名單');
+  XLSX.writeFile(wb, '班級名單範本.xlsx');
+}
+
+function normGender(v: unknown): Gender {
+  const s = String(v ?? '').trim();
+  if (['男', 'M', 'm', '男生'].includes(s)) return '男';
+  if (['女', 'F', 'f', '女生'].includes(s)) return '女';
+  return '';
+}
+
+/** 讀取 Excel / CSV，回傳解析後的名單（含逐列錯誤） */
+export async function parseRosterFile(file: File): Promise<{ rows: RosterRow[]; missingName: boolean }> {
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array' });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '', blankrows: false });
+
+  // 找表頭列：前 10 列中第一個含「姓名」的
+  const headerIdx = aoa.slice(0, 10).findIndex((r) => r.some((c) => FIELD_ALIASES.name.includes(String(c).trim())));
+  if (headerIdx < 0) return { rows: [], missingName: true };
+
+  const header = aoa[headerIdx].map((c) => String(c).trim());
+  const col: Record<string, number> = {};
+  for (const [field, aliases] of Object.entries(FIELD_ALIASES)) {
+    const i = header.findIndex((h) => aliases.includes(h));
+    if (i >= 0) col[field] = i;
+  }
+  const get = (r: unknown[], f: string) => (col[f] === undefined ? '' : r[col[f]]);
+
+  const rows: RosterRow[] = [];
+  aoa.slice(headerIdx + 1).forEach((r, i) => {
+    const name = String(get(r, 'name')).trim();
+    if (!name && r.every((c) => String(c).trim() === '')) return;
+    const seatRaw = String(get(r, 'seatNo')).trim();
+    const heightRaw = String(get(r, 'height')).trim();
+    const errors: string[] = [];
+    if (!name) errors.push('缺少姓名');
+    const seatNo = seatRaw ? Number(seatRaw) : NaN;
+    const height = heightRaw ? Number(heightRaw) : undefined;
+    if (heightRaw && (!Number.isFinite(height) || height! < 80 || height! > 230)) errors.push('身高怪怪的');
+    rows.push({
+      _row: headerIdx + i + 2,
+      _errors: errors,
+      seatNo,
+      name,
+      gender: normGender(get(r, 'gender')),
+      height: height && Number.isFinite(height) ? height : undefined,
+      role: String(get(r, 'role')).trim(),
+      parentName: String(get(r, 'parentName')).trim(),
+      parentPhone: String(get(r, 'parentPhone')).trim(),
+      address: String(get(r, 'address')).trim(),
+      groupNo: Number(get(r, 'groupNo')) > 0 ? Number(get(r, 'groupNo')) : undefined,
+      note: String(get(r, 'note')).trim(),
+    });
+  });
+
+  // 沒填座號的依順序補上；重複座號標錯
+  let next = Math.max(0, ...rows.map((r) => (Number.isFinite(r.seatNo) ? r.seatNo : 0))) + 1;
+  for (const r of rows) if (!Number.isFinite(r.seatNo) || r.seatNo <= 0) r.seatNo = next++;
+  const seen = new Map<number, number>();
+  rows.forEach((r) => seen.set(r.seatNo, (seen.get(r.seatNo) ?? 0) + 1));
+  rows.forEach((r) => seen.get(r.seatNo)! > 1 && r._errors.push(`座號 ${r.seatNo} 重複`));
+
+  return { rows, missingName: false };
+}
+
+/** 匯出目前名單 */
+export function exportRoster(students: Student[], className: string) {
+  const ws = XLSX.utils.aoa_to_sheet([
+    TEMPLATE_HEADERS,
+    ...students.map((s) => [s.seatNo, s.name, s.gender, s.height ?? '', s.role, s.groupNo ?? '', s.parentName, s.parentPhone, s.address, s.note]),
+  ]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '班級名單');
+  XLSX.writeFile(wb, `${className}_名單.xlsx`);
+}
