@@ -1,4 +1,4 @@
-import { db, DEFAULT_OPTIONS, type Gender, type HomeworkGrade, type Student } from '../db';
+import { db, DEFAULT_OPTIONS, DEFAULT_PERIODS, type Gender, type HomeworkGrade, type Student } from '../db';
 import { defaultClassDraft } from '../components/ClassForm';
 import { addDays, isWeekend, todayStr } from './date';
 import { ROLL_MODULE } from './stats';
@@ -127,6 +127,47 @@ async function addDemoHistory(classId: number, ids: number[], r: () => number) {
     }
   });
   await addDemoLedgers(classId, ids, days);
+  await addDemoTimetableAndExams(classId, ids, r);
+}
+
+/** 示範課表與兩次評量（第二次有人進步、有人退步） */
+async function addDemoTimetableAndExams(classId: number, ids: number[], r: () => number) {
+  // 課表：mine＝導師自己上；週三下午沒課
+  const M = (subject: string) => ({ subject, mine: true });
+  const T = (subject: string, teacher: string, room?: string) => ({ subject, mine: false, teacher, room });
+  const week = [
+    [M('晨光時間'), M('國語'), M('數學'), T('英語', '林老師'), M('國語'), M('綜合活動'), T('體育', '張老師', '操場')],
+    [M('導師時間'), M('數學'), M('國語'), T('自然', '陳老師', '自然教室'), M('社會'), T('音樂', '黃老師', '音樂教室'), M('國語')],
+    [M('晨光時間'), M('國語'), M('數學'), T('本土語文', '吳老師'), M('閱讀')],
+    [M('導師時間'), M('國語'), T('自然', '陳老師', '自然教室'), M('數學'), M('社會'), T('美勞', '李老師', '美勞教室'), T('美勞', '李老師', '美勞教室')],
+    [M('晨光時間'), M('數學'), M('國語'), T('英語', '林老師'), T('體育', '張老師', '操場'), M('綜合活動'), M('彈性課程')],
+  ];
+  const cells: Record<string, { subject: string; mine: boolean; teacher?: string; room?: string }> = {};
+  week.forEach((lessons, d) => lessons.forEach((c, p) => (cells[`${d + 1}-${p}`] = c)));
+  await db.classes.update(classId, { timetable: { periods: DEFAULT_PERIODS, cells } });
+
+  // 每個學生有一個「程度」，兩次考試在程度附近波動
+  const subjects = ['國語', '數學', '英語', '自然', '社會'];
+  const ability = ids.map(() => 62 + r() * 33);
+  const swing = ids.map((_, i) => (i === 3 || i === 11 ? 9 : i === 8 || i === 20 ? -10 : (r() - 0.5) * 4)); // 幾位明顯進步、退步
+  const clamp = (n: number) => Math.max(20, Math.min(100, Math.round(n)));
+  const exam1 = await db.exams.add({ classId, name: '第一次評量', date: addDays(todayStr(), -42), subjects: subjects.map((name) => ({ name, full: 100 })) });
+  const exam2 = await db.exams.add({ classId, name: '期中評量', date: addDays(todayStr(), -7), subjects: subjects.map((name) => ({ name, full: 100 })) });
+  await db.scores.bulkAdd([
+    ...ids.map((studentId, i) => ({
+      examId: exam1,
+      studentId,
+      scores: Object.fromEntries(subjects.map((s) => [s, clamp(ability[i] + (r() - 0.5) * 16)])) as Record<string, number>,
+    })),
+    ...ids.map((studentId, i) => ({
+      examId: exam2,
+      studentId,
+      // 第 15 位數學考特別低（偏科）、第 26 位這次自然缺考
+      scores: Object.fromEntries(
+        subjects.map((s) => [s, i === 25 && s === '自然' ? null : i === 14 && s === '數學' ? 52 : clamp(ability[i] + swing[i] + (r() - 0.5) * 16)]),
+      ) as Record<string, number | null>,
+    })),
+  ]);
 }
 
 /** Sprint 3 各台帳的範例紀錄 */

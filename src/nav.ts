@@ -35,7 +35,7 @@ export const NAV: { group?: string; items: NavItem[] }[] = [
   {
     group: '每天要做',
     items: [
-      { key: 'timetable', label: '我的課表', icon: 'timetable', ready: false, sprint: 'Sprint 4' },
+      { key: 'timetable', label: '我的課表', icon: 'timetable', ready: true },
       { key: 'attendance', label: '考勤請假', icon: 'leave', ready: true },
       { key: 'homework', label: '作業登記', icon: 'homework', ready: true },
       { key: 'points', label: '紀律與違紀', icon: 'discipline', ready: true },
@@ -48,7 +48,7 @@ export const NAV: { group?: string; items: NavItem[] }[] = [
     group: '學生與成績',
     items: [
       { key: 'profiles', label: '學生檔案', icon: 'profile', ready: false, sprint: 'Sprint 5' },
-      { key: 'scores', label: '成績分析', icon: 'scores', ready: false, sprint: 'Sprint 4' },
+      { key: 'scores', label: '成績分析', icon: 'scores', ready: true },
       { key: 'comments', label: '期末評語', icon: 'comments', ready: false, sprint: 'Sprint 5' },
       { key: 'import', label: '匯入 Excel', icon: 'upload', ready: true },
     ],

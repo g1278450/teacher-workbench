@@ -48,8 +48,57 @@ export interface ClassInfo {
   startDate: string; // 開學日 YYYY-MM-DD，用來算第幾週
   teacherName: string;
   options: ClassOptions;
+  timetable?: Timetable;
+  scoreSettings?: ScoreSettings;
   createdAt: number;
 }
+
+// ───── 課表 ─────
+export interface Period {
+  name: string; // 早修、第一節…
+  start: string; // HH:MM
+  end: string;
+}
+export interface TimetableCell {
+  subject: string;
+  teacher?: string; // 科任老師（空白＝導師自己）
+  room?: string;
+  mine: boolean; // 是不是我上的課
+}
+export interface Timetable {
+  periods: Period[];
+  cells: Record<string, TimetableCell>; // key：`${星期1-5}-${節次索引}`
+}
+
+export const DEFAULT_PERIODS: Period[] = [
+  { name: '早修', start: '07:50', end: '08:30' },
+  { name: '第一節', start: '08:40', end: '09:20' },
+  { name: '第二節', start: '09:30', end: '10:10' },
+  { name: '第三節', start: '10:30', end: '11:10' },
+  { name: '第四節', start: '11:20', end: '12:00' },
+  { name: '第五節', start: '13:30', end: '14:10' },
+  { name: '第六節', start: '14:20', end: '15:00' },
+  { name: '第七節', start: '15:10', end: '15:50' },
+];
+
+// ───── 成績分析門檻 ─────
+export interface ScoreSettings {
+  passLine: number; // 及格線
+  excellentLine: number; // 優秀線
+  progressUp: number; // 名次上升幾名以上算進步
+  regressDown: number; // 名次下降幾名以上算退步
+  borderGap: number; // 及格線下幾分內算臨界
+  biasGap: number; // 單科比自己平均低幾分算偏科
+}
+export const DEFAULT_SCORE_SETTINGS: ScoreSettings = {
+  passLine: 60,
+  excellentLine: 90,
+  progressUp: 3,
+  regressDown: 3,
+  borderGap: 5,
+  biasGap: 15,
+};
+export const scoreSettings = (cls: ClassInfo): ScoreSettings => ({ ...DEFAULT_SCORE_SETTINGS, ...cls.scoreSettings });
 
 export type Gender = '男' | '女' | '';
 

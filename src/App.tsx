@@ -15,6 +15,8 @@ import { Attendance } from './pages/Attendance';
 import { Homework } from './pages/Homework';
 import { Discipline } from './pages/Discipline';
 import { Parents } from './pages/Parents';
+import { Timetable } from './pages/Timetable';
+import { Scores } from './pages/Scores';
 import { LedgerPage } from './components/LedgerPage';
 import { LEDGERS } from './lib/ledgers';
 
@@ -75,6 +77,12 @@ export default function App() {
     case 'schedule':
       // key 讓切換台帳時重置篩選狀態
       content = <LedgerPage key={page} cls={cls} config={LEDGERS[page]} />;
+      break;
+    case 'timetable':
+      content = <Timetable cls={cls} />;
+      break;
+    case 'scores':
+      content = <Scores cls={cls} />;
       break;
     case 'parents':
       content = <Parents cls={cls} onNavigate={navigate} />;

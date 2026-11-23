@@ -97,6 +97,52 @@ export async function parseRosterFile(file: File): Promise<{ rows: RosterRow[]; 
   return { rows, missingName: false };
 }
 
+// ───────── 成績 ─────────
+
+/** 成績範本：已經填好座號和姓名，老師只要填分數 */
+export function downloadScoreTemplate(examName: string, subjects: string[], students: Student[]) {
+  const ws = XLSX.utils.aoa_to_sheet([['座號', '姓名', ...subjects], ...students.map((s) => [s.seatNo, s.name])]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '成績');
+  XLSX.writeFile(wb, `${examName}_成績範本.xlsx`);
+}
+
+/** 讀成績 Excel：用座號或姓名對應學生，表頭名稱對應科目 */
+export async function parseScoreFile(file: File, subjects: string[], students: Student[]) {
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  const aoa = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', blankrows: false });
+  const headerIdx = aoa.slice(0, 10).findIndex((r) => r.some((c) => FIELD_ALIASES.name.includes(String(c).trim())));
+  if (headerIdx < 0) throw new Error('找不到「姓名」欄');
+  const header = aoa[headerIdx].map((c) => String(c).trim());
+  const nameCol = header.findIndex((h) => FIELD_ALIASES.name.includes(h));
+  const seatCol = header.findIndex((h) => FIELD_ALIASES.seatNo.includes(h));
+  const subjectCols = subjects.map((s) => ({ s, i: header.indexOf(s) })).filter((x) => x.i >= 0);
+  if (!subjectCols.length) throw new Error(`表頭找不到任何科目（需要：${subjects.join('、')}）`);
+
+  const bySeat = new Map(students.map((s) => [s.seatNo, s]));
+  const byName = new Map(students.map((s) => [s.name, s]));
+  const matched: { studentId: number; scores: Record<string, number | null> }[] = [];
+  const unmatched: string[] = [];
+  for (const r of aoa.slice(headerIdx + 1)) {
+    const name = String(r[nameCol] ?? '').trim();
+    const seat = seatCol >= 0 ? Number(r[seatCol]) : NaN;
+    const st = byName.get(name) ?? (Number.isFinite(seat) ? bySeat.get(seat) : undefined);
+    if (!name && !Number.isFinite(seat)) continue;
+    if (!st) {
+      unmatched.push(name || `座號 ${seat}`);
+      continue;
+    }
+    const scores: Record<string, number | null> = {};
+    for (const { s, i } of subjectCols) {
+      const raw = String(r[i] ?? '').trim();
+      const v = Number(raw);
+      scores[s] = raw === '' || !Number.isFinite(v) ? null : v;
+    }
+    matched.push({ studentId: st.id!, scores });
+  }
+  return { matched, unmatched, foundSubjects: subjectCols.map((x) => x.s), missingSubjects: subjects.filter((s) => !header.includes(s)) };
+}
+
 /** 通用：把表格匯出成 Excel */
 export function exportRows(fileName: string, headers: string[], rows: unknown[][]) {
   const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
