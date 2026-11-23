@@ -1,6 +1,6 @@
 import type { ClassInfo } from '../db';
 import type { FontSize, Theme } from '../lib/prefs';
-import { useFx, type ThemeChoice } from '../fx/settings';
+import { useFx, type MascotChoice, type ThemeChoice } from '../fx/settings';
 
 const SIZES: { v: FontSize; label: string }[] = [
   { v: 'standard', label: '標準' },
@@ -15,7 +15,7 @@ const THEMES: { v: Theme; label: string; color: string }[] = [
 
 /** 主題（自動／一般／聖誕）和動畫開關 */
 function FxControls() {
-  const { choice, setChoice, season, motionPref, setMotionPref } = useFx();
+  const { choice, setChoice, season, motionPref, setMotionPref, mascotChoice, setMascotChoice, mascot } = useFx();
   return (
     <div className="flex items-center gap-2 text-sm">
       <select
@@ -28,6 +28,17 @@ function FxControls() {
         <option value="auto">🗓 自動（{season === 'christmas' ? '聖誕' : '一般'}）</option>
         <option value="default">一般主題</option>
         <option value="christmas">🎄 聖誕主題</option>
+      </select>
+      <select
+        className="cursor-pointer rounded-full border border-line bg-card px-2 py-1 text-sm outline-none"
+        value={mascotChoice}
+        onChange={(e) => setMascotChoice(e.target.value as MascotChoice)}
+        aria-label="吉祥物"
+        title="自動：跟著生肖年換（農曆新年那天切換）"
+      >
+        <option value="auto">🐾 吉祥物：自動（{mascot === '羊' ? '小羊' : '小馬'}）</option>
+        <option value="馬">🐴 小馬</option>
+        <option value="羊">🐑 小羊</option>
       </select>
       <button
         className={`rounded-full border px-2.5 py-1 text-xs transition ${motionPref === 'on' ? 'border-line bg-card' : 'border-ink bg-ink text-white'}`}

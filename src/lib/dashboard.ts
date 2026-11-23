@@ -120,6 +120,6 @@ export function mascotLines(d: Dashboard, xmas: boolean): string[] {
     d.watch.length ? `有 ${d.watch.length} 位同學值得多關心一下` : '',
     nextLesson ? `下一節是${nextLesson.cell!.subject}` : '',
     xmas ? (toXmas ? `離聖誕節還有 ${toXmas} 天 🎄` : '聖誕快樂！今天也別忘了照顧自己 🎁') : '',
-    `${z}年行大運，${z === '馬' ? '馬到成功' : '萬事如意'}！`,
+    `${z}年行大運，${z === '馬' ? '馬到成功' : z === '羊' ? '三羊開泰' : '萬事如意'}！`,
   ].filter(Boolean);
 }

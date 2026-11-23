@@ -1,8 +1,8 @@
-// 側邊欄底部的小馬：自己在草地上走來走去，會散步、小跑、衝刺、低頭吃草、趴下睡覺
+// 側邊欄底部的吉祥物（小馬或小羊，依生肖年）：自己在草地上走來走去，會散步、小跑、衝刺、低頭吃草、趴下睡覺
 // 點牠會跳一下換一句話；睡覺時點牠會被叫醒
 import { animate, motion, useAnimationControls, useMotionValue } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
-import { zodiacOf } from '../lib/zodiac';
+
 import { useFx } from './settings';
 import { SpeechBubble } from './Mascot';
 
@@ -102,9 +102,131 @@ function HorseSide({ act, xmas, cheer }: { act: Act; xmas: boolean; cheer: boole
   );
 }
 
+const G = { wool: '#fbf6ec', woolEdge: '#e2d6c2', face: '#ecd2b0', faceDark: '#d4b48c', horn: '#b98c5a', eye: '#3b2414', hoof: '#5a4030' };
+
+/** 羊毛：一團一團的雲朵（先畫外框色、再蓋上白色，邊緣就有一圈線） */
+function Wool({ blobs }: { blobs: [number, number, number][] }) {
+  return (
+    <>
+      {blobs.map(([x, y, r], i) => (
+        <circle key={`e${i}`} cx={x} cy={y} r={r + 1.4} fill={G.woolEdge} />
+      ))}
+      {blobs.map(([x, y, r], i) => (
+        <circle key={`w${i}`} cx={x} cy={y} r={r} fill={G.wool} />
+      ))}
+    </>
+  );
+}
+
+/** 側面小羊（面向右）：捲捲的角、山羊鬍、一身蓬鬆羊毛 */
+function GoatSide({ act, xmas, cheer }: { act: Act; xmas: boolean; cheer: boolean }) {
+  const sleeping = act === 'sleep';
+  const moving = act in SPEED;
+  const headTilt = sleeping ? 24 : act === 'graze' ? 44 : 0;
+  const leg = (x: number, b: boolean) => (
+    <g className={`hleg ${b ? 'hleg-b' : ''}`}>
+      <path d={`M${x} 52 L${x} 70`} stroke={b ? G.faceDark : G.face} strokeWidth="4.5" strokeLinecap="round" fill="none" />
+      <rect x={x - 2.8} y="68.5" width="5.6" height="4" rx="1.5" fill={G.hoof} />
+    </g>
+  );
+  return (
+    <svg viewBox="0 0 100 80" width={HW} height={HW * 0.8} className="overflow-visible" aria-hidden>
+      <ellipse cx="46" cy="75" rx={sleeping ? 30 : 26} ry="3" fill="#7a5a3a" opacity="0.15" />
+      <g className="hbody" style={{ transform: sleeping ? 'translateY(14px)' : undefined, transition: 'transform .6s' }}>
+        {!sleeping && (
+          <>
+            {leg(32, true)}
+            {leg(60, true)}
+          </>
+        )}
+        {/* 短短的尾巴毛球 */}
+        <g className={`htail ${moving ? 'htail-fly' : ''}`}>
+          <Wool blobs={[[20, 32, 5]]} />
+        </g>
+        {/* 身體：一團羊毛 */}
+        <Wool
+          blobs={[
+            [27, 38, 9],
+            [34, 30, 10],
+            [46, 28, 11],
+            [58, 30, 10],
+            [65, 38, 9],
+            [62, 46, 8],
+            [50, 48, 9],
+            [38, 48, 9],
+            [28, 45, 8],
+            [46, 38, 14],
+          ]}
+        />
+        {sleeping && (
+          <>
+            <ellipse cx="34" cy="55" rx="8" ry="3.5" fill={G.faceDark} />
+            <ellipse cx="58" cy="55" rx="8" ry="3.5" fill={G.faceDark} />
+          </>
+        )}
+        {!sleeping && (
+          <>
+            {leg(27, false)}
+            {leg(55, false)}
+          </>
+        )}
+        {/* 頭：吃草、睡覺時往下低 */}
+        <g style={{ transformBox: 'view-box', transformOrigin: '64px 34px', transform: `rotate(${headTilt}deg)`, transition: 'transform .7s ease-in-out' }}>
+          {/* 捲捲的角（在頭後面） */}
+          <path d="M71 13 C 64 4, 53 7, 56 16 C 58 22, 66 20, 64 15 C 63 12, 60 13, 60 15" stroke={G.horn} strokeWidth="4" fill="none" strokeLinecap="round" />
+          {/* 脖子 */}
+          <path d="M62 36 L 68 20 L 78 22 L 72 38 Z" fill={G.face} />
+          {/* 臉 */}
+          <path d="M68 16 C 72 8, 84 9, 89 18 C 93 25, 93 31, 88 33 C 83 35, 76 31, 72 27 C 68 24, 66 20, 68 16 Z" fill={G.face} />
+          <ellipse cx="88" cy="28" rx="5" ry="4.5" fill="#f4e2cb" />
+          <circle cx="90.5" cy="27" r="0.9" fill={G.faceDark} />
+          <path d="M86 31.5 q2 1.6 4 0" stroke={G.faceDark} strokeWidth="1" fill="none" strokeLinecap="round" />
+          {/* 山羊鬍 */}
+          <path d="M84 32 C 83 37, 84 41, 86 43 C 87 40, 88 36, 88 33 Z" fill={G.wool} stroke={G.woolEdge} strokeWidth="1" />
+          {/* 往旁邊垂的耳朵 */}
+          <g transform="rotate(28 68 21)">
+            <ellipse cx="66" cy="21" rx="7" ry="3.2" fill={G.face} />
+            <ellipse cx="65.5" cy="21" rx="4.5" ry="1.6" fill="#f2a3b5" opacity="0.8" />
+          </g>
+          {/* 頭頂的一撮毛 */}
+          {!xmas && <Wool blobs={[[73, 11, 4], [78, 9, 4], [82, 12, 3]]} />}
+          {/* 眼睛 */}
+          {sleeping ? (
+            <path d="M77 19 q2.5 2 5 0" stroke={G.eye} strokeWidth="1.6" fill="none" strokeLinecap="round" />
+          ) : cheer ? (
+            <path d="M77 20 q2.5 -3 5 0" stroke={G.eye} strokeWidth="1.8" fill="none" strokeLinecap="round" />
+          ) : (
+            <g className="horse-blink fx-anim">
+              <ellipse cx="79.5" cy="19" rx="2" ry="2.5" fill={G.eye} />
+              <circle cx="80.2" cy="18" r="0.7" fill="#fff" />
+            </g>
+          )}
+          <ellipse cx="81" cy="24.5" rx="2.4" ry="1.4" fill="#f2a3b5" opacity="0.55" />
+          {xmas ? (
+            <>
+              <path d="M68 12 C 68 0, 82 -4, 84 8 Z" fill="#c8322b" />
+              <path d="M72 2 C 64 -2, 60 4, 62 8" stroke="#c8322b" strokeWidth="4" fill="none" strokeLinecap="round" />
+              <circle cx="62" cy="9" r="2.6" fill="#fffaf2" />
+              <rect x="66" y="9" width="19" height="4" rx="2" fill="#fffaf2" />
+              <path d="M63 31 C 66 35, 73 36, 76 32 L 75 36 C 72 40, 65 39, 62 35 Z" fill="#1f7a4d" />
+              <path d="M64 35 l -3 9 l 4 -1 Z" fill="#c8322b" />
+            </>
+          ) : (
+            <>
+              {/* 脖子上的小鈴鐺 */}
+              <path d="M63 31 C 66 35, 73 36, 76 32 L 75 36 C 72 40, 65 39, 62 35 Z" fill="rgb(var(--brand))" />
+              <circle cx="69" cy="39" r="2.6" fill="#e2a400" />
+            </>
+          )}
+        </g>
+      </g>
+    </svg>
+  );
+}
+
 export function RoamingMascot({ lines }: { lines: string[] }) {
   const { season, motion: on } = useFx();
-  const zodiac = zodiacOf();
+  const { mascot } = useFx();
   const area = useRef<HTMLDivElement>(null);
   const x = useMotionValue(8);
   const hop = useAnimationControls();
@@ -211,7 +333,7 @@ export function RoamingMascot({ lines }: { lines: string[] }) {
             onClick={poke}
             className={`relative block cursor-pointer ${moving ? 'gait' : ''} ${act === 'sprint' ? 'sprint' : ''}`}
             style={{ ['--gait' as string]: GAIT[act] }}
-            title={`${zodiac}年吉祥物（點我）`}
+            title={`${mascot === "羊" ? "小羊" : "小馬"}（點我）`}
             aria-label="吉祥物，點一下換一句話"
           >
             <div style={{ transform: `scaleX(${dir})`, transition: 'transform .25s' }}>
@@ -230,7 +352,7 @@ export function RoamingMascot({ lines }: { lines: string[] }) {
                   ))}
                 </div>
               )}
-              <HorseSide act={act} xmas={season === 'christmas'} cheer={cheer} />
+              {mascot === "羊" ? <GoatSide act={act} xmas={season === "christmas"} cheer={cheer} /> : <HorseSide act={act} xmas={season === "christmas"} cheer={cheer} />}
             </div>
             {/* 睡覺的 Zzz（不跟著翻面，字才不會反過來） */}
             {act === 'sleep' && (
