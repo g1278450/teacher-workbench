@@ -1,5 +1,6 @@
 import { ALL_TABLES, db } from '../db';
 import { todayStr } from './date';
+import { saveFile } from './save';
 
 const FORMAT = 'teacher-workbench-backup';
 const FORMAT_VERSION = 1;
@@ -10,11 +11,7 @@ export async function exportBackup() {
   for (const t of ALL_TABLES) data[t] = await db.table(t).toArray();
   const payload = { format: FORMAT, version: FORMAT_VERSION, exportedAt: new Date().toISOString(), data };
   const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `導師工作台備份_${todayStr()}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  return saveFile(`導師工作台備份_${todayStr()}.json`, blob);
 }
 
 /** 讀入備份檔：完全取代目前資料 */

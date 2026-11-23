@@ -5,6 +5,7 @@ import { DateNav, Empty, StatRow, Tabs } from '../components/ui';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
 import { addDays, mondayOf, shortDate, todayStr } from '../lib/date';
+import { celebrate } from '../fx/Celebrate';
 
 export const DISCIPLINE_MODULE = 'discipline';
 
@@ -90,6 +91,7 @@ function Points({ cls, students }: { cls: ClassInfo; students: Student[] }) {
     if (!label.trim() || !delta) return;
     await db.points.bulkAdd([...selected].map((studentId) => ({ classId: cls.id!, studentId, date, delta, reason: label.trim() })));
     toast(`${selected.size} 人 ${label} ${delta > 0 ? '+' : ''}${delta}`);
+    if (delta > 0) celebrate({ kind: 'stamp', text: '讚', sub: `${label} +${delta}` });
     setSelected(new Set());
   };
 

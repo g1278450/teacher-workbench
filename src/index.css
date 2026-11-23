@@ -57,3 +57,90 @@ body {
   .filter-btn { @apply rounded-full border border-line bg-card px-3 py-1 text-xs text-muted transition hover:border-ink/40; }
   .filter-btn[aria-pressed='true'] { @apply border-ink bg-ink text-white; }
 }
+
+/* ===================== 主題與特效 ===================== */
+
+/* 聖誕主題：黃色換成暖金、主要按鈕和選中的選單換成聖誕紅綠 */
+[data-season='christmas'] {
+  --brand: 245 190 60;
+  --brand-soft: 253 240 205;
+  --paper: 251 247 240;
+  --xmas-red: 200 50 43;
+  --xmas-green: 31 122 77;
+}
+[data-season='christmas'] .btn-primary { background: rgb(var(--xmas-red)); border-color: rgb(var(--xmas-red)); }
+[data-season='christmas'] .btn-primary:hover { background: rgb(var(--xmas-red) / 0.88); }
+[data-season='christmas'] .nav-active { background: rgb(var(--xmas-green)); }
+[data-season='christmas'] .seg > button[aria-pressed='true'],
+[data-season='christmas'] .filter-btn[aria-pressed='true'] { background: rgb(var(--xmas-green)); border-color: rgb(var(--xmas-green)); }
+
+/* 紅綠暖光：三團模糊的光慢慢飄（米白底上要很淡） */
+.glow { position: absolute; width: 55vmax; height: 55vmax; border-radius: 50%; filter: blur(110px); opacity: 0.13; }
+.glow.g1 { background: #e2453c; top: -28vmax; right: -12vmax; animation: drift1 28s ease-in-out infinite alternate; }
+.glow.g2 { background: #2f9e5b; bottom: -32vmax; left: -14vmax; animation: drift2 34s ease-in-out infinite alternate; }
+.glow.g3 { background: #f5c842; top: 35%; left: 40%; width: 30vmax; height: 30vmax; opacity: 0.1; animation: drift3 40s ease-in-out infinite alternate; }
+@keyframes drift1 { to { transform: translate(-12vmax, 10vmax) scale(1.15); } }
+@keyframes drift2 { to { transform: translate(14vmax, -8vmax) scale(1.1); } }
+@keyframes drift3 { to { transform: translate(-18vmax, 6vmax) scale(0.9); } }
+
+/* 金色閃光文字：一道光從左掃到右 */
+.shine-text {
+  background: linear-gradient(110deg, #b8860b 0%, #e2a400 35%, #fff3c4 50%, #e2a400 65%, #b8860b 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shine 4.5s ease-in-out infinite;
+}
+@keyframes shine { 0% { background-position: 120% 0; } 60%, 100% { background-position: -120% 0; } }
+
+/* 小馬：眨眼、甩尾巴、抖耳朵、輕輕上下晃 */
+.horse-blink { transform-box: fill-box; transform-origin: center; animation: blink 4.4s infinite; }
+@keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+.horse-tail { transform-box: view-box; transform-origin: 85px 95px; animation: tail 1.6s ease-in-out infinite alternate; }
+@keyframes tail { from { transform: rotate(-10deg); } to { transform: rotate(12deg); } }
+.horse-ear-r { transform-box: view-box; transform-origin: 72px 32px; animation: ear 6s ease-in-out infinite; }
+.horse-ear-l { transform-box: view-box; transform-origin: 48px 32px; animation: ear 7.5s ease-in-out 2s infinite reverse; }
+@keyframes ear { 0%, 90%, 100% { transform: rotate(0); } 93% { transform: rotate(-12deg); } 96% { transform: rotate(5deg); } }
+.horse-bob { animation: bob 3.2s ease-in-out infinite; }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+
+/* 側邊欄小馬跑步：腳前後擺（對角兩條腳同一拍）、身體上下顛、尾巴鬃毛往後飄 */
+.hleg { transform-box: fill-box; transform-origin: 50% 0; }
+.gait .hleg { animation: hleg var(--gait) ease-in-out infinite alternate; }
+.gait .hleg-b { animation-delay: calc(var(--gait) * -1); }
+@keyframes hleg { from { transform: rotate(-32deg); } to { transform: rotate(32deg); } }
+.sprint .hleg { animation-name: hleg-fast; }
+@keyframes hleg-fast { from { transform: rotate(-45deg); } to { transform: rotate(45deg); } }
+.gait .hbody { animation: hbob var(--gait) ease-in-out infinite alternate; }
+@keyframes hbob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+.htail { transform-box: fill-box; transform-origin: 100% 0; animation: htail 1.8s ease-in-out infinite alternate; }
+.htail-fly { animation: htail-fly 0.3s ease-in-out infinite alternate; }
+@keyframes htail { from { transform: rotate(-8deg); } to { transform: rotate(10deg); } }
+@keyframes htail-fly { from { transform: rotate(-38deg); } to { transform: rotate(-28deg); } }
+.hmane-fly { transform-box: fill-box; transform-origin: 100% 0; animation: htail-fly 0.3s ease-in-out infinite alternate; }
+.dust { animation: dust 0.5s ease-out infinite; }
+@keyframes dust { from { opacity: 0.9; transform: translate(0, 0) scale(0.6); } to { opacity: 0; transform: translate(-10px, -6px) scale(1.6); } }
+.speedline { animation: speedline 0.35s linear infinite; }
+@keyframes speedline { from { opacity: 0.9; transform: translateX(0); } to { opacity: 0; transform: translateX(-12px); } }
+.zzz { animation: zzz 2.4s ease-out infinite; opacity: 0; }
+@keyframes zzz { 0% { opacity: 0; transform: translate(0, 0); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(14px, -22px); } }
+
+/* 馴鹿在空中跑：腳前後擺；帶頭馴鹿的紅鼻子會發光 */
+.reindeer-legs { transform-box: fill-box; transform-origin: center top; animation: gallop 0.45s ease-in-out infinite alternate; }
+.reindeer-legs-b { animation-delay: 0.22s; }
+@keyframes gallop { from { transform: skewX(14deg); } to { transform: skewX(-14deg); } }
+.nose-glow { animation: nose 0.9s ease-in-out infinite alternate; filter: drop-shadow(0 0 4px #ff5a4e); }
+@keyframes nose { from { opacity: 1; } to { opacity: 0.55; } }
+
+/* 燈泡輪流亮暗 */
+.bulb { animation: bulb 1.5s ease-in-out infinite alternate; }
+@keyframes bulb { from { opacity: 1; } to { opacity: 0.35; } }
+
+/* 印章的印泥斑駁 */
+.grain-ink { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+/* 老師關掉動畫（投影上課用）、或電腦設定減少動態效果：所有裝飾動畫都停 */
+html.calm .htail, html.calm .zzz { animation: none !important; }
+html.calm .fx-anim, html.calm .glow, html.calm .shine-text, html.calm .bulb { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .fx-anim, .glow, .shine-text, .bulb { animation: none !important; }
+}

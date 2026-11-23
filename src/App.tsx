@@ -21,8 +21,11 @@ import { LedgerPage } from './components/LedgerPage';
 import { LEDGERS } from './lib/ledgers';
 
 // 用網址 # 記住目前頁面，重新整理不會跳回首頁
+// claude.ai 保留了 #settings，所以設定頁的網址用 #setup
+const HASH_ALIAS: Partial<Record<PageKey, string>> = { settings: 'setup' };
 const readHash = (): PageKey => {
-  const k = location.hash.slice(1) as PageKey;
+  const raw = location.hash.slice(1);
+  const k = ((Object.entries(HASH_ALIAS).find(([, v]) => v === raw)?.[0] ?? raw) as PageKey);
   return findNav(k) ? k : 'today';
 };
 
@@ -39,7 +42,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   const navigate = (p: PageKey) => {
-    location.hash = p;
+    location.hash = HASH_ALIAS[p] ?? p;
     setPage(p);
     window.scrollTo(0, 0);
   };
@@ -96,7 +99,7 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen">
-      <Sidebar page={page} onNavigate={navigate} />
+      <Sidebar cls={cls} page={page} onNavigate={navigate} />
       <div className="min-w-0 flex-1">
         <TopBar
           classes={classes}

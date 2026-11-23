@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { ToastProvider } from './components/Toast';
+import { FxProvider } from './fx/settings';
 import './index.css';
 
 // 請瀏覽器不要在空間不足時自動清掉資料
@@ -10,7 +11,9 @@ navigator.storage?.persist?.().catch(() => {});
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ToastProvider>
-      <App />
+      <FxProvider>
+        <App />
+      </FxProvider>
     </ToastProvider>
   </React.StrictMode>,
 );

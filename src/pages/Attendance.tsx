@@ -14,6 +14,7 @@ import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
 import { isWeekend, monthStart, schoolDays, shortDate, todayStr } from '../lib/date';
 import { attendanceRate, ROLL_MODULE } from '../lib/stats';
+import { celebrate } from '../fx/Celebrate';
 
 const STATUS_STYLE: Record<AttendanceStatus, string> = {
   出席: 'bg-emerald-50 text-emerald-700 border-emerald-300',
@@ -134,7 +135,10 @@ function RollCall({ cls, students }: { cls: ClassInfo; students: Student[] }) {
               className="btn-primary"
               onClick={async () => {
                 await markRolled();
-                toast(`點名完成：實到 ${students.length - leave - count('曠課')} 人`);
+                const present = students.length - leave - count('曠課');
+                toast(`點名完成：實到 ${present} 人`);
+                if (present === students.length) celebrate({ kind: 'stamp', text: '到齊', sub: `${present} 人全到` });
+                else celebrate({ kind: 'stamp', text: '點名', sub: `實到 ${present} 人`, tone: 'green' });
               }}
             >
               ✓ 其餘全部出席，完成點名

@@ -1,5 +1,6 @@
 import type { ClassInfo } from '../db';
 import type { FontSize, Theme } from '../lib/prefs';
+import { useFx, type ThemeChoice } from '../fx/settings';
 
 const SIZES: { v: FontSize; label: string }[] = [
   { v: 'standard', label: '標準' },
@@ -11,6 +12,33 @@ const THEMES: { v: Theme; label: string; color: string }[] = [
   { v: 'mint', label: '薄荷', color: '#34d399' },
   { v: 'sky', label: '天空', color: '#60a5fa' },
 ];
+
+/** 主題（自動／一般／聖誕）和動畫開關 */
+function FxControls() {
+  const { choice, setChoice, season, motionPref, setMotionPref } = useFx();
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <select
+        className="cursor-pointer rounded-full border border-line bg-card px-2 py-1 text-sm outline-none"
+        value={choice}
+        onChange={(e) => setChoice(e.target.value as ThemeChoice)}
+        aria-label="主題"
+        title="自動：12 月自動切換成聖誕主題"
+      >
+        <option value="auto">🗓 自動（{season === 'christmas' ? '聖誕' : '一般'}）</option>
+        <option value="default">一般主題</option>
+        <option value="christmas">🎄 聖誕主題</option>
+      </select>
+      <button
+        className={`rounded-full border px-2.5 py-1 text-xs transition ${motionPref === 'on' ? 'border-line bg-card' : 'border-ink bg-ink text-white'}`}
+        onClick={() => setMotionPref(motionPref === 'on' ? 'off' : 'on')}
+        title="投影上課時可以關掉動畫，避免學生分心"
+      >
+        {motionPref === 'on' ? '✨ 動畫開' : '動畫關'}
+      </button>
+    </div>
+  );
+}
 
 export function TopBar(props: {
   classes: ClassInfo[];
@@ -44,6 +72,7 @@ export function TopBar(props: {
       </label>
 
       <div className="flex items-center gap-4">
+        <FxControls />
         <div className="seg" role="group" aria-label="字體大小">
           {SIZES.map((s) => (
             <button key={s.v} aria-pressed={props.fontSize === s.v} onClick={() => props.onFontSize(s.v)}>

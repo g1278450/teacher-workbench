@@ -6,6 +6,7 @@ import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
 import { addDays, shortDate, todayStr } from '../lib/date';
 import { consecutiveMissing, homeworkSubmitRate } from '../lib/stats';
+import { celebrate } from '../fx/Celebrate';
 
 const GRADES: HomeworkGrade[] = ['甲', '乙', '丙', '丁', '未交', '免做'];
 const GRADE_STYLE: Record<HomeworkGrade, string> = {
@@ -128,8 +129,14 @@ function GradeView(props: {
     if (rec && rec.grade === grade) return db.homeworkRecords.delete(rec.id!); // 再點一次取消
     const fixStatus = grade === '丁' && !rec?.fixStatus ? '待訂正' : rec?.fixStatus;
     if (rec) await db.homeworkRecords.update(rec.id!, { grade, fixStatus });
-    else await db.homeworkRecords.add({ homeworkId: hw.id!, studentId: s.id!, grade, fixStatus });
+    else {
+      await db.homeworkRecords.add({ homeworkId: hw.id!, studentId: s.id!, grade, fixStatus });
+      // 最後一位登記完、而且沒有人未交 → 蓋「甲上」
+      if (unmarked === 1 && grade !== '未交' && !records.some((r) => r.grade === '未交')) cheerAllIn();
+    }
   };
+
+  const cheerAllIn = () => celebrate({ kind: 'stamp', text: '甲上', sub: `${subject}作業全班交齊` });
 
   const setFix = async (s: Student, fixStatus: Fix | undefined) => {
     const rec = byStudent.get(s.id!);
@@ -143,6 +150,7 @@ function GradeView(props: {
       rest.map((s) => ({ homeworkId: hw.id!, studentId: s.id!, grade: restGrade, fixStatus: restGrade === '丁' ? ('待訂正' as const) : undefined })),
     );
     toast(`已把 ${rest.length} 人標為「${restGrade}」`);
+    if (restGrade !== '未交' && !records.some((r) => r.grade === '未交')) cheerAllIn();
   };
 
   const deleteHomework = async () => {

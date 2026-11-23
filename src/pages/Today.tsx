@@ -1,15 +1,14 @@
-import type { ReactNode } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db, scoreSettings, type ClassInfo, type LedgerEntry, type Student } from '../db';
-import { addDays, greeting, mondayOf, semesterWeek, todayStr, weekdayName } from '../lib/date';
-import { attendanceRate, consecutiveMissing, homeworkSubmitRate, ROLL_MODULE } from '../lib/stats';
-import { buildRows, compareRanks } from '../lib/scores';
-import { dayLessons, getTimetable, nowAndNext } from '../lib/timetable';
-import { pct } from '../components/ui';
+import { useEffect } from 'react';
+import { useFx } from '../fx/settings';
+import { CountUp } from '../fx/Decor';
+import { celebrate } from '../fx/Celebrate';
+import { santaFly } from '../fx/Santa';
+import { daysToChristmas } from '../lib/zodiac';
+import { db, type ClassInfo } from '../db';
+import { greeting, semesterWeek, weekdayName } from '../lib/date';
+import { useDashboard } from '../lib/dashboard';
 import { Icon } from '../components/Icon';
 import type { PageKey } from '../nav';
-
-type Watch = { s: Student; reasons: string[] };
 
 const QUICK: { label: string; icon: string; go: PageKey }[] = [
   { label: '點名', icon: 'leave', go: 'attendance' },
@@ -22,100 +21,50 @@ const QUICK: { label: string; icon: string; go: PageKey }[] = [
   { label: '工作留痕', icon: 'worklog', go: 'worklog' },
 ];
 
+/** 今天的事全部做完：放一次金光（一天只放一次） */
+function AllDoneCelebration({ done, today }: { done: boolean; today: string }) {
+  useEffect(() => {
+    if (!done) return;
+    try {
+      if (localStorage.getItem('allDoneCelebrated') === today) return;
+      localStorage.setItem('allDoneCelebrated', today);
+    } catch {
+      return;
+    }
+    celebrate({ kind: 'burst', text: '今天辛苦了！', sub: '待辦全部完成' });
+    if (document.documentElement.dataset.season === 'christmas') setTimeout(santaFly, 1500); // 聖誕老人來送禮物
+  }, [done, today]);
+  return null;
+}
+
 export function Today({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: PageKey) => void }) {
-  const now = new Date();
-  const today = todayStr(now);
+  const { season } = useFx();
+  const d = useDashboard(cls);
+  if (!d) return null;
+  const { now, today, students, att, hw, recentHwIds, plus, minus, points, contacts, lastExam, ranked, examAvg, watch, lessons, current, next, isSchoolDay, todos, pending } = d;
   const week = semesterWeek(cls.startDate, now);
-  const weekStart = mondayOf(today);
-  const since14 = addDays(today, -14);
-
-  const data = useLiveQuery(async () => {
-    const id = cls.id!;
-    const students = await db.students.where('classId').equals(id).sortBy('seatNo');
-    const attendance = await db.attendance.where('[classId+date]').between([id, weekStart], [id, today], true, true).toArray();
-    const rolled = (await db.ledger.where('[classId+module]').equals([id, ROLL_MODULE]).toArray()).map((e) => e.date);
-    const homeworks = await db.homeworks.where('classId').equals(id).toArray();
-    const hwRecords = await db.homeworkRecords.where('homeworkId').anyOf(homeworks.map((h) => h.id!)).toArray();
-    const points = await db.points.where('[classId+date]').between([id, weekStart], [id, today], true, true).toArray();
-    const contacts = await db.ledger
-      .where('[classId+module]')
-      .equals([id, 'parents'])
-      .filter((e) => e.date >= addDays(today, -30) && e.date <= today)
-      .count();
-    const todaySchedule = await db.ledger
-      .where('[classId+module]')
-      .equals([id, 'schedule'])
-      .filter((e) => e.date === today)
-      .toArray();
-    const exams = await db.exams.where('classId').equals(id).sortBy('date');
-    const [prevExam, lastExam] = exams.slice(-2).length === 2 ? exams.slice(-2) : [undefined, exams[exams.length - 1]];
-    const lastScores = lastExam ? await db.scores.where('examId').equals(lastExam.id!).toArray() : [];
-    const prevScores = prevExam ? await db.scores.where('examId').equals(prevExam.id!).toArray() : [];
-    return { students, attendance, rolled, homeworks, hwRecords, points, contacts, todaySchedule, lastExam, prevExam, lastScores, prevScores };
-  }, [cls.id, today]);
-
-  if (!data) return null;
-  const { students, attendance, rolled, homeworks, hwRecords, points, contacts, todaySchedule, lastExam, prevExam, lastScores, prevScores } = data;
-  const st = scoreSettings(cls);
-
-  // ── 數字 ──
-  const att = attendanceRate(attendance, rolled.filter((d) => d >= weekStart && d <= today), students.length);
-  const recentHwIds = new Set(homeworks.filter((h) => h.date >= since14).map((h) => h.id));
-  const hw = homeworkSubmitRate(hwRecords.filter((r) => recentHwIds.has(r.homeworkId)));
-  const plus = points.filter((p) => p.delta > 0).reduce((s, p) => s + p.delta, 0);
-  const minus = points.filter((p) => p.delta < 0).reduce((s, p) => s + p.delta, 0);
-  const rolledToday = rolled.includes(today);
-  const todayRecs = attendance.filter((r) => r.date === today);
-  const lastRows = lastExam ? buildRows(lastExam, lastScores, students) : [];
-  const ranked = lastRows.filter((r) => r.avgPct !== null);
-  const examAvg = ranked.length ? ranked.reduce((s, r) => s + r.avgPct!, 0) / ranked.length : null;
-  const regress = lastExam && prevExam ? compareRanks(lastRows, buildRows(prevExam, prevScores, students), st).regress : [];
-
-  // ── 值得關注 ──
-  const streak = consecutiveMissing(students, homeworks, hwRecords);
-  const weekPts = new Map<number, number>();
-  points.forEach((p) => weekPts.set(p.studentId, (weekPts.get(p.studentId) ?? 0) + p.delta));
-  const watch: Watch[] = students
-    .map((s) => {
-      const reasons: string[] = [];
-      const n = streak.get(s.id!) ?? 0;
-      if (n >= 2) reasons.push(`作業連續 ${n} 次未交`);
-      const truant = attendance.filter((r) => r.studentId === s.id && r.status === '曠課').length;
-      if (truant) reasons.push(`本週曠課 ${truant} 次`);
-      const wp = weekPts.get(s.id!) ?? 0;
-      if (wp <= -3) reasons.push(`本週積分 ${wp}`);
-      const rg = regress.find((c) => c.row.s.id === s.id);
-      if (rg) reasons.push(`退了 ${-rg.delta} 名`);
-      if (s.tags.includes('需要關注')) reasons.push('需要關注');
-      return { s, reasons };
-    })
-    .filter((w) => w.reasons.length);
-
-  // ── 今天的課 ──
-  const tt = getTimetable(cls);
-  const dow = now.getDay();
-  const isSchoolDay = dow >= 1 && dow <= 5;
-  const lessons = isSchoolDay ? dayLessons(tt, dow).filter((l) => l.cell) : [];
-  const { current, next } = nowAndNext(tt, now);
-
-  // ── 今天要做的事（會自動打勾） ──
-  const hwToday = homeworks.filter((h) => h.date === today);
-  const hwTodayDone = hwToday.some((h) => hwRecords.some((r) => r.homeworkId === h.id));
-  const todos: { label: ReactNode; done: boolean; sub?: string; go?: PageKey; entry?: LedgerEntry }[] = [
-    { label: '點名', done: rolledToday, sub: rolledToday ? `請假 ${todayRecs.filter((r) => ['病假', '事假', '公假'].includes(r.status)).length} 人` : undefined, go: 'attendance' },
-    { label: '登記作業', done: hwTodayDone, sub: hwToday.length ? `今天 ${hwToday.length} 份` : undefined, go: 'homework' },
-    { label: '記積分', done: points.some((p) => p.date === today), sub: `今天記了 ${points.filter((p) => p.date === today).length} 筆`, go: 'points' },
-    ...[...todaySchedule]
-      .sort((a, b) => String(a.data.time ?? '').localeCompare(String(b.data.time ?? '')))
-      .map((e) => ({ label: `${e.data.time ? `${e.data.time} ` : ''}${e.data.title}`, done: !!e.data.done, entry: e })),
-    ...(dow === 5 ? [{ label: '寫每週小結', done: false, sub: 'Sprint 5 推出', go: 'weekly' as PageKey }] : []),
-  ];
-  const pending = todos.filter((t) => !t.done).length;
+  const xmas = season === 'christmas';
+  const toXmas = daysToChristmas(now);
 
   const cards = [
-    { label: '本週出勤率', value: att ? pct(att.rate * 1000, 1000) : '—', sub: att ? `已點名 ${att.days} 天` : '這週還沒點名', go: 'attendance' as PageKey },
-    { label: '作業繳交率', value: hw ? pct(hw.rate * 1000, 1000) : '—', sub: hw ? `近兩週 ${recentHwIds.size} 份作業` : '近兩週沒有作業紀錄', go: 'homework' as PageKey },
-    { label: lastExam ? `${lastExam.name}平均` : '成績平均', value: examAvg !== null ? examAvg.toFixed(1) : '—', sub: lastExam ? `${ranked.length} 人參加` : '還沒有考試', go: 'scores' as PageKey },
+    {
+      label: '本週出勤率',
+      value: att ? <CountUp to={att.rate * 100} decimals={1} suffix="%" /> : '—',
+      sub: att ? `已點名 ${att.days} 天` : '這週還沒點名',
+      go: 'attendance' as PageKey,
+    },
+    {
+      label: '作業繳交率',
+      value: hw ? <CountUp to={hw.rate * 100} decimals={1} suffix="%" /> : '—',
+      sub: hw ? `近兩週 ${recentHwIds.size} 份作業` : '近兩週沒有作業紀錄',
+      go: 'homework' as PageKey,
+    },
+    {
+      label: lastExam ? `${lastExam.name}平均` : '成績平均',
+      value: examAvg !== null ? <CountUp to={examAvg} decimals={1} /> : '—',
+      sub: lastExam ? `${ranked.length} 人參加` : '還沒有考試',
+      go: 'scores' as PageKey,
+    },
     {
       label: '本週積分',
       value: (
@@ -126,12 +75,13 @@ export function Today({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: Pag
       sub: `記了 ${points.length} 筆`,
       go: 'points' as PageKey,
     },
-    { label: '值得關注', value: `${watch.length} 人`, sub: '未交、曠課、退步、積分偏低', danger: watch.length > 0 },
-    { label: '聯絡家長', value: `${contacts} 次`, sub: '近 30 天', go: 'parents' as PageKey },
+    { label: '值得關注', value: <CountUp to={watch.length} suffix=" 人" />, sub: '未交、曠課、退步、積分偏低', danger: watch.length > 0 },
+    { label: '聯絡家長', value: <CountUp to={contacts} suffix=" 次" />, sub: '近 30 天', go: 'parents' as PageKey },
   ];
 
   return (
     <div className="space-y-5">
+      <AllDoneCelebration done={students.length > 0 && pending === 0} today={today} />
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
         <div className="flex items-end gap-3">
           <span className="text-5xl font-black tabular-nums">
@@ -143,17 +93,22 @@ export function Today({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: Pag
             {week ? `第 ${week} 週` : '尚未設定開學日'}
           </span>
         </div>
-        <p className="pb-1 text-xl font-bold">
-          {cls.teacherName || '老師'}，{greeting(now)}
-          {students.length > 0 &&
-            (pending ? (
-              <>
-                ，今天還有<span className="mx-1 rounded bg-brand px-1.5">{pending} 件事</span>
-              </>
-            ) : (
-              '，今天的事都做完了 🎉'
-            ))}
-        </p>
+        <div className="pb-1">
+          {xmas && (
+            <div className="shine-text text-sm font-bold">{toXmas === 0 ? '🎄 Merry Christmas！' : `🎄 離聖誕節還有 ${toXmas} 天`}</div>
+          )}
+          <p className="text-xl font-bold">
+            {cls.teacherName || '老師'}，{xmas && toXmas === 0 ? '聖誕快樂' : greeting(now)}
+            {students.length > 0 &&
+              (pending ? (
+                <>
+                  ，今天還有<span className="mx-1 rounded bg-brand px-1.5">{pending} 件事</span>
+                </>
+              ) : (
+                '，今天的事都做完了 🎉'
+              ))}
+          </p>
+        </div>
       </div>
 
       {students.length === 0 ? (

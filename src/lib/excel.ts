@@ -1,5 +1,11 @@
 import * as XLSX from 'xlsx';
 import type { Gender, Student } from '../db';
+import { saveFile } from './save';
+
+function saveWorkbook(wb: XLSX.WorkBook, filename: string) {
+  const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+  return saveFile(filename, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+}
 
 // 名單欄位：Excel 表頭可以用這些名稱之一
 const FIELD_ALIASES: Record<string, string[]> = {
@@ -31,7 +37,7 @@ export function downloadRosterTemplate() {
   ws['!cols'] = TEMPLATE_HEADERS.map((h) => ({ wch: h === '備註' || h === '地址' ? 22 : 10 }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '班級名單');
-  XLSX.writeFile(wb, '班級名單範本.xlsx');
+  saveWorkbook(wb, '班級名單範本.xlsx');
 }
 
 function normGender(v: unknown): Gender {
@@ -104,7 +110,7 @@ export function downloadScoreTemplate(examName: string, subjects: string[], stud
   const ws = XLSX.utils.aoa_to_sheet([['座號', '姓名', ...subjects], ...students.map((s) => [s.seatNo, s.name])]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '成績');
-  XLSX.writeFile(wb, `${examName}_成績範本.xlsx`);
+  saveWorkbook(wb, `${examName}_成績範本.xlsx`);
 }
 
 /** 讀成績 Excel：用座號或姓名對應學生，表頭名稱對應科目 */
@@ -149,7 +155,7 @@ export function exportRows(fileName: string, headers: string[], rows: unknown[][
   ws['!cols'] = headers.map(() => ({ wch: 14 }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '資料');
-  XLSX.writeFile(wb, fileName);
+  saveWorkbook(wb, fileName);
 }
 
 /** 匯出目前名單 */
@@ -160,5 +166,5 @@ export function exportRoster(students: Student[], className: string) {
   ]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '班級名單');
-  XLSX.writeFile(wb, `${className}_名單.xlsx`);
+  saveWorkbook(wb, `${className}_名單.xlsx`);
 }
