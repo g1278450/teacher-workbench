@@ -14,6 +14,8 @@ export interface ClassOptions {
   subjects: string[]; // 作業科目
   pointReasons: PointReason[]; // 常用加減分原因
   violationTypes: string[]; // 違紀類型
+  /** 各台帳下拉選項的自訂值：ledgerOptions[台帳][欄位] */
+  ledgerOptions?: Record<string, Record<string, string[]>>;
 }
 
 export const DEFAULT_OPTIONS: ClassOptions = {

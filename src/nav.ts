@@ -40,7 +40,7 @@ export const NAV: { group?: string; items: NavItem[] }[] = [
       { key: 'homework', label: '作業登記', icon: 'homework', ready: true },
       { key: 'points', label: '紀律與違紀', icon: 'discipline', ready: true },
       { key: 'seating', label: '座位安排', icon: 'seat', ready: false, sprint: 'Sprint 5' },
-      { key: 'schedule', label: '行程安排', icon: 'calendar', ready: false, sprint: 'Sprint 3' },
+      { key: 'schedule', label: '行程安排', icon: 'calendar', ready: true },
       { key: 'roster', label: '班級名單', icon: 'students', ready: true },
     ],
   },
@@ -56,18 +56,18 @@ export const NAV: { group?: string; items: NavItem[] }[] = [
   {
     group: '輔導與安全',
     items: [
-      { key: 'talks', label: '談話紀錄', icon: 'talks', ready: false, sprint: 'Sprint 3' },
-      { key: 'counseling', label: '心理輔導', icon: 'heart', ready: false, sprint: 'Sprint 3' },
-      { key: 'safety', label: '安全台帳', icon: 'safety', ready: false, sprint: 'Sprint 3' },
-      { key: 'events', label: '事件記錄', icon: 'flag', ready: false, sprint: 'Sprint 3' },
+      { key: 'talks', label: '談話紀錄', icon: 'talks', ready: true },
+      { key: 'counseling', label: '心理輔導', icon: 'heart', ready: true },
+      { key: 'safety', label: '安全台帳', icon: 'safety', ready: true },
+      { key: 'events', label: '事件記錄', icon: 'flag', ready: true },
     ],
   },
   {
     group: '家長與材料',
     items: [
-      { key: 'parents', label: '家校溝通', icon: 'parents', ready: false, sprint: 'Sprint 3' },
+      { key: 'parents', label: '家校溝通', icon: 'parents', ready: true },
       { key: 'weekly', label: '每週小結', icon: 'weekly', ready: false, sprint: 'Sprint 5' },
-      { key: 'worklog', label: '工作留痕', icon: 'worklog', ready: false, sprint: 'Sprint 3' },
+      { key: 'worklog', label: '工作留痕', icon: 'worklog', ready: true },
       { key: 'notes', label: '我的筆記', icon: 'note', ready: false, sprint: 'Sprint 5' },
     ],
   },

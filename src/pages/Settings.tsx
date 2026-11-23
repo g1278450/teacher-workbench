@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { classOptions, db, deleteClass, DEFAULT_OPTIONS, type ClassInfo, type ClassOptions, type PointReason } from '../db';
 import { createDemoClass } from '../lib/demo';
+import { fieldOptions, LEDGERS } from '../lib/ledgers';
 import { ClassForm, defaultClassDraft, type ClassDraft } from '../components/ClassForm';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
@@ -146,6 +147,37 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
           >
             恢復預設
           </button>
+        </div>
+      </section>
+
+      <section className="card">
+        <h2 className="mb-1 font-bold">台帳分類選項</h2>
+        <p className="mb-4 text-sm text-muted">各種台帳裡可以點選的分類。改了之後，舊紀錄的分類不會被改掉。</p>
+        <div className="space-y-5">
+          {Object.values(LEDGERS).map((cfg) => {
+            const selects = cfg.fields.filter((f) => f.type === 'select');
+            if (!selects.length) return null;
+            return (
+              <div key={cfg.module} className="space-y-3 border-t border-line pt-4 first:border-0 first:pt-0">
+                <div className="text-sm font-bold">{cfg.module === 'parents' ? '家校溝通' : cfg.title}</div>
+                {selects.map((f) => (
+                  <OptionList
+                    key={f.key}
+                    label={f.label}
+                    items={fieldOptions(cls, cfg.module, f)}
+                    onChange={(items) =>
+                      saveOpts({
+                        ledgerOptions: {
+                          ...opts.ledgerOptions,
+                          [cfg.module]: { ...opts.ledgerOptions?.[cfg.module], [f.key]: items },
+                        },
+                      })
+                    }
+                  />
+                ))}
+              </div>
+            );
+          })}
         </div>
       </section>
 

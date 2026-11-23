@@ -22,11 +22,22 @@ export function Today({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: Pag
     const homeworks = await db.homeworks.where('classId').equals(id).toArray();
     const hwRecords = await db.homeworkRecords.where('homeworkId').anyOf(homeworks.map((h) => h.id!)).toArray();
     const points = await db.points.where('[classId+date]').between([id, weekStart], [id, today], true, true).toArray();
-    return { students, attendance, rolled, homeworks, hwRecords, points };
+    const contacts = await db.ledger
+      .where('[classId+module]')
+      .equals([id, 'parents'])
+      .filter((e) => e.date >= addDays(today, -30) && e.date <= today)
+      .count();
+    const todaySchedule = await db.ledger
+      .where('[classId+module]')
+      .equals([id, 'schedule'])
+      .filter((e) => e.date === today)
+      .toArray();
+    return { students, attendance, rolled, homeworks, hwRecords, points, contacts, todaySchedule };
   }, [cls.id, today]);
 
   if (!data) return null;
-  const { students, attendance, rolled, homeworks, hwRecords, points } = data;
+  const { students, attendance, rolled, homeworks, hwRecords, points, contacts, todaySchedule } = data;
+  const pendingToday = todaySchedule.filter((e) => !e.data.done).sort((a, b) => String(a.data.time ?? '').localeCompare(String(b.data.time ?? '')));
 
   const att = attendanceRate(attendance, rolled.filter((d) => d >= weekStart && d <= today), students.length);
   const recentHwIds = new Set(homeworks.filter((h) => h.date >= since14).map((h) => h.id));
@@ -79,7 +90,7 @@ export function Today({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: Pag
       go: 'points' as PageKey,
     },
     { label: '值得關注', value: `${watch.length} 人`, sub: '未交、曠課、積分偏低', danger: watch.length > 0 },
-    { label: '聯絡家長', value: '—', sub: 'Sprint 3 開始記錄後顯示', placeholder: true },
+    { label: '聯絡家長', value: `${contacts} 次`, sub: '近 30 天', go: 'parents' as PageKey },
   ];
 
   return (
@@ -100,6 +111,11 @@ export function Today({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: Pag
           {!rolledToday && students.length > 0 && (
             <>
               ，今天還沒<span className="mx-1 rounded bg-brand px-1.5">點名</span>
+            </>
+          )}
+          {pendingToday.length > 0 && (
+            <>
+              ，今天還有<span className="mx-1 rounded bg-brand px-1.5">{pendingToday.length} 件事</span>
             </>
           )}
         </p>
@@ -134,6 +150,37 @@ export function Today({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: Pag
               </button>
             ))}
           </div>
+
+          {todaySchedule.length > 0 && (
+            <div className="card">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="font-bold">今天的行程</span>
+                <button className="text-xs text-muted underline-offset-2 hover:underline" onClick={() => onNavigate('schedule')}>
+                  全部行程
+                </button>
+              </div>
+              <ul className="space-y-1.5 text-sm">
+                {[...todaySchedule]
+                  .sort((a, b) => String(a.data.time ?? '').localeCompare(String(b.data.time ?? '')))
+                  .map((e) => (
+                    <li key={e.id} className="flex items-center gap-3">
+                      <button
+                        onClick={() => db.ledger.update(e.id!, { data: { ...e.data, done: !e.data.done } })}
+                        className={`flex h-5 w-5 items-center justify-center rounded-full border-2 text-xs ${
+                          e.data.done ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-line hover:border-emerald-500'
+                        }`}
+                        aria-label="切換完成"
+                      >
+                        {e.data.done ? '✓' : ''}
+                      </button>
+                      <span className="w-12 tabular-nums text-muted">{String(e.data.time ?? '')}</span>
+                      <span className={e.data.done ? 'text-muted line-through' : ''}>{String(e.data.title ?? '')}</span>
+                      {e.data.kind ? <span className="chip bg-paper">{String(e.data.kind)}</span> : null}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-4">
             <div className="card">

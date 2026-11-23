@@ -126,4 +126,68 @@ async function addDemoHistory(classId: number, ids: number[], r: () => number) {
       await db.ledger.add({ classId, module: DISCIPLINE_MODULE, date, studentId, data: { ...v, pointId }, createdAt: Date.now() });
     }
   });
+  await addDemoLedgers(classId, ids, days);
+}
+
+/** Sprint 3 各台帳的範例紀錄 */
+async function addDemoLedgers(classId: number, ids: number[], days: string[]) {
+  const today = todayStr();
+  const L = (module: string, date: string, data: Record<string, unknown>, studentId?: number) => ({
+    classId,
+    module,
+    date,
+    studentId,
+    data,
+    createdAt: Date.now(),
+  });
+  const ahead = (n: number) => {
+    let d = today;
+    for (let i = 0; i < n; ) {
+      d = addDays(d, 1);
+      if (!isWeekend(d)) i++;
+    }
+    return d;
+  };
+
+  await db.ledger.bulkAdd([
+    // 談話
+    L('talks', days[3], { kind: '學習狀況', way: '個別談話', content: '最近數學作業常沒交，問了原因是回家後先玩手機。', result: '約定先寫完作業再用手機，每天放學前檢查聯絡簿', followUp: true }, ids[4]),
+    L('talks', days[6], { kind: '人際關係', way: '小組談話', content: '和同組同學因為分工吵架，一起討論怎麼分配工作。', result: '輪流當組長', followUp: false }, ids[9]),
+    L('talks', days[8], { kind: '情緒困擾', way: '個別談話', content: '上課常發呆，說家裡最近在搬家，晚上睡不好。', result: '請輔導老師多關心，持續觀察', followUp: true }, ids[13]),
+    // 心理輔導
+    L('counseling', days[4], { concern: '家庭變故', risk: '中', content: '父母分居中，學生表示想念爸爸。給予情緒支持，鼓勵寫日記。', referred: true, nextDate: ahead(3) }, ids[13]),
+    L('counseling', days[7], { concern: '人際關係', risk: '低', content: '下課常一個人，安排熱心同學邀請一起玩。', referred: false, nextDate: ahead(6) }, ids[21]),
+    // 安全
+    L('safety', days[2], { kind: '意外受傷', place: '操場', detail: '跑步時跌倒，膝蓋擦傷。', action: '送健康中心擦藥，聯絡簿告知家長', notifiedParent: true, closed: true }, ids[7]),
+    L('safety', days[5], { kind: '設施隱患', place: '教室後門', detail: '門把鬆動，容易夾到手。', action: '已通報總務處', notifiedParent: false, closed: false }),
+    L('safety', days[9], { kind: '安全宣導', place: '教室', detail: '冬季用電安全與防一氧化碳中毒宣導。', action: '', notifiedParent: false, closed: true }),
+    // 事件
+    L('events', days[1], { kind: '比賽成績', title: '校內朗讀比賽第二名', content: '代表班級參加中年級組。' }, ids[2]),
+    L('events', days[6], { kind: '班級活動', title: '班級慶生會', content: '為 11 月壽星慶生，大家一起準備卡片。' }),
+    // 家校溝通
+    L('parents', days[0], { way: '親師會', topic: '其他', content: '說明本學期班級經營方式與評量重點。', response: '家長關心作業量', attendees: 21 }),
+    L('parents', days[2], { way: '聯絡簿', topic: '健康狀況', content: '在操場跌倒擦傷，已擦藥。', response: '家長已讀' }, ids[7]),
+    L('parents', days[3], { way: '電話', topic: '學習狀況', content: '數學作業常沒交，請家長協助督促。', response: '媽媽會每天檢查' }, ids[4]),
+    L('parents', days[4], { way: '家訪', topic: '其他', content: '了解家中近況，父母分居中，由媽媽照顧。', response: '媽媽希望老師多關心' }, ids[13]),
+    L('parents', days[6], { way: 'LINE 訊息', topic: '表揚', content: '朗讀比賽得獎，跟家長分享好消息。', response: '家長很開心' }, ids[2]),
+    L('parents', days[8], { way: '家訪', topic: '學習狀況', content: '了解學生在家寫作業的環境。', response: '' }, ids[4]),
+    L('parents', days[9], { way: '班級群組通知', topic: '活動通知', content: '下週三校外教學，請準備午餐與水壺。', response: '' }),
+    // 工作留痕
+    ...days.flatMap((d, i) => [
+      L('worklog', d, { kind: '班級經營', title: '午餐與打掃時間指導', place: '教室', minutes: 40 }),
+      L('worklog', d, i % 2 ? { kind: '教學備課', title: '批改作業與訂正', place: '辦公室', minutes: 60 } : { kind: '教學備課', title: '國語課備課', place: '辦公室', minutes: 50 }),
+    ]),
+    L('worklog', days[0], { kind: '親師溝通', title: '親師座談會', place: '教室', minutes: 90 }),
+    L('worklog', days[4], { kind: '學生輔導', title: '學生家訪', place: '學生家中', minutes: 60 }),
+    L('worklog', days[5], { kind: '會議研習', title: '學年會議', place: '會議室', minutes: 60 }),
+    L('worklog', days[9], { kind: '安全教育', title: '冬季用電安全宣導', place: '教室', minutes: 20 }),
+    // 行程
+    L('schedule', days[5], { time: '15:30', kind: '會議', title: '學年會議', minutes: 60, place: '會議室', done: true }),
+    L('schedule', days[8], { time: '13:30', kind: '研習', title: '班級經營研習', minutes: 120, place: '視聽教室', done: false }),
+    L('schedule', today, { time: '08:00', kind: '行政', title: '繳交校外教學同意書', minutes: 10, place: '教務處', done: false }),
+    L('schedule', today, { time: '12:40', kind: '親師活動', title: '回覆家長聯絡簿', minutes: 20, place: '教室', done: false }),
+    L('schedule', ahead(1), { time: '10:00', kind: '教學研究', title: '公開授課（國語）', minutes: 40, place: '三年二班' }),
+    L('schedule', ahead(2), { time: '08:00', kind: '學生活動', title: '校外教學', minutes: 360, place: '科學博物館' }),
+    L('schedule', ahead(4), { time: '15:30', kind: '會議', title: '學年共同備課', minutes: 60, place: '會議室' }),
+  ]);
 }

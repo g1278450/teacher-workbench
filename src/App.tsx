@@ -14,6 +14,9 @@ import { ComingSoon } from './pages/ComingSoon';
 import { Attendance } from './pages/Attendance';
 import { Homework } from './pages/Homework';
 import { Discipline } from './pages/Discipline';
+import { Parents } from './pages/Parents';
+import { LedgerPage } from './components/LedgerPage';
+import { LEDGERS } from './lib/ledgers';
 
 // 用網址 # 記住目前頁面，重新整理不會跳回首頁
 const readHash = (): PageKey => {
@@ -63,6 +66,18 @@ export default function App() {
       break;
     case 'points':
       content = <Discipline cls={cls} />;
+      break;
+    case 'talks':
+    case 'counseling':
+    case 'safety':
+    case 'events':
+    case 'worklog':
+    case 'schedule':
+      // key 讓切換台帳時重置篩選狀態
+      content = <LedgerPage key={page} cls={cls} config={LEDGERS[page]} />;
+      break;
+    case 'parents':
+      content = <Parents cls={cls} onNavigate={navigate} />;
       break;
     case 'settings':
       content = <Settings cls={cls} onSwitchClass={setClassId} />;

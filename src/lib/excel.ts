@@ -97,6 +97,15 @@ export async function parseRosterFile(file: File): Promise<{ rows: RosterRow[]; 
   return { rows, missingName: false };
 }
 
+/** 通用：把表格匯出成 Excel */
+export function exportRows(fileName: string, headers: string[], rows: unknown[][]) {
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  ws['!cols'] = headers.map(() => ({ wch: 14 }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '資料');
+  XLSX.writeFile(wb, fileName);
+}
+
 /** 匯出目前名單 */
 export function exportRoster(students: Student[], className: string) {
   const ws = XLSX.utils.aoa_to_sheet([
