@@ -1,5 +1,8 @@
-import { db, DEFAULT_OPTIONS, type Gender, type Student } from '../db';
+import { db, DEFAULT_OPTIONS, type Gender, type HomeworkGrade, type Student } from '../db';
 import { defaultClassDraft } from '../components/ClassForm';
+import { addDays, isWeekend, todayStr } from './date';
+import { ROLL_MODULE } from './stats';
+import { DISCIPLINE_MODULE } from '../pages/Discipline';
 
 // 固定亂數種子：每次產生的示範班級都一樣，方便教學與截圖
 function rng(seed: number) {
@@ -64,6 +67,63 @@ export async function createDemoClass(): Promise<number> {
     if (s.role && seen.has(s.role)) s.role = '';
     if (s.role) seen.add(s.role);
   }
-  await db.students.bulkAdd(students);
+  const ids = (await db.students.bulkAdd(students, { allKeys: true })) as number[];
+  await addDemoHistory(classId, ids, r);
   return classId;
+}
+
+/** 過去 10 個上課日的考勤、作業、積分、違紀（不含今天，留給老師自己點名） */
+async function addDemoHistory(classId: number, ids: number[], r: () => number) {
+  const pick = <T,>(arr: T[]) => arr[Math.floor(r() * arr.length)];
+  const days: string[] = [];
+  for (let d = addDays(todayStr(), -1); days.length < 10; d = addDays(d, -1)) if (!isWeekend(d)) days.unshift(d);
+  const lazy = [ids[4], ids[17]]; // 兩位常常沒交作業的學生，讓「連續未交」有東西看
+
+  await db.transaction('rw', [db.attendance, db.ledger, db.homeworks, db.homeworkRecords, db.points], async () => {
+    for (const date of days) {
+      await db.ledger.add({ classId, module: ROLL_MODULE, date, data: {}, createdAt: Date.now() });
+      const absentees = new Set(Array.from({ length: Math.floor(r() * 3) }, () => pick(ids))); // 同一天每人最多一筆
+      for (const studentId of absentees) {
+        const status = pick(['病假', '病假', '事假', '遲到', '遲到', '早退', '公假'] as const);
+        await db.attendance.add({
+          classId,
+          studentId,
+          date,
+          status,
+          period: '全天',
+          note: status === '病假' ? pick(['感冒發燒', '腸胃炎', '看牙醫']) : status === '事假' ? '家庭因素' : '',
+        });
+      }
+
+      for (const subject of ['國語', '數學']) {
+        const hwId = await db.homeworks.add({ classId, subject, date, seq: 1, title: subject === '國語' ? '習作' : '數學練習本' });
+        await db.homeworkRecords.bulkAdd(
+          ids.map((studentId) => {
+            const x = r();
+            const grade: HomeworkGrade = lazy.includes(studentId) && x < 0.75 ? '未交' : x < 0.3 ? '甲' : x < 0.65 ? '乙' : x < 0.85 ? '丙' : x < 0.93 ? '丁' : '未交';
+            const fixStatus = grade === '丁' ? pick(['待訂正', '訂正未複批', '完成', '完成'] as const) : undefined;
+            return { homeworkId: hwId, studentId, grade, fixStatus };
+          }),
+        );
+      }
+
+      const reasons = DEFAULT_OPTIONS.pointReasons;
+      for (let k = 0; k < 3 + Math.floor(r() * 4); k++) {
+        const reason = pick(reasons);
+        await db.points.add({ classId, studentId: pick(ids), date, delta: reason.delta, reason: reason.label });
+      }
+    }
+
+    const violations = [
+      { type: '同學衝突', detail: '下課時在走廊推擠，造成同學跌倒。', action: '個別談話，向同學道歉', notifiedParent: true, deduct: 2 },
+      { type: '上課秩序', detail: '自然課多次離開座位，提醒後仍未改善。', action: '個別談話', notifiedParent: false, deduct: 1 },
+      { type: '不當言語', detail: '午餐時對同學說不禮貌的話。', action: '寫反省單，聯絡家長', notifiedParent: true, deduct: 0 },
+    ];
+    for (const [i, v] of violations.entries()) {
+      const date = days[2 + i * 3];
+      const studentId = ids[(i * 9 + 4) % ids.length];
+      const pointId = v.deduct ? await db.points.add({ classId, studentId, date, delta: -v.deduct, reason: `違紀：${v.type}` }) : undefined;
+      await db.ledger.add({ classId, module: DISCIPLINE_MODULE, date, studentId, data: { ...v, pointId }, createdAt: Date.now() });
+    }
+  });
 }

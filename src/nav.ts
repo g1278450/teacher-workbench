@@ -36,9 +36,9 @@ export const NAV: { group?: string; items: NavItem[] }[] = [
     group: '每天要做',
     items: [
       { key: 'timetable', label: '我的課表', icon: 'timetable', ready: false, sprint: 'Sprint 4' },
-      { key: 'attendance', label: '考勤請假', icon: 'leave', ready: false, sprint: 'Sprint 2' },
-      { key: 'homework', label: '作業登記', icon: 'homework', ready: false, sprint: 'Sprint 2' },
-      { key: 'points', label: '紀律與違紀', icon: 'discipline', ready: false, sprint: 'Sprint 2' },
+      { key: 'attendance', label: '考勤請假', icon: 'leave', ready: true },
+      { key: 'homework', label: '作業登記', icon: 'homework', ready: true },
+      { key: 'points', label: '紀律與違紀', icon: 'discipline', ready: true },
       { key: 'seating', label: '座位安排', icon: 'seat', ready: false, sprint: 'Sprint 5' },
       { key: 'schedule', label: '行程安排', icon: 'calendar', ready: false, sprint: 'Sprint 3' },
       { key: 'roster', label: '班級名單', icon: 'students', ready: true },

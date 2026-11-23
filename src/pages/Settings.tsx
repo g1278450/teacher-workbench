@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, deleteClass, DEFAULT_OPTIONS, type ClassInfo, type ClassOptions } from '../db';
+import { classOptions, db, deleteClass, DEFAULT_OPTIONS, type ClassInfo, type ClassOptions, type PointReason } from '../db';
 import { createDemoClass } from '../lib/demo';
 import { ClassForm, defaultClassDraft, type ClassDraft } from '../components/ClassForm';
 import { Modal } from '../components/Modal';
@@ -28,6 +28,9 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
   const [danger, setDanger] = useState<null | { kind: 'deleteClass' | 'restore' | 'clear'; file?: File }>(null);
   const [confirmText, setConfirmText] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const opts = classOptions(cls);
+  const saveOpts = (patch: Partial<ClassOptions>) => db.classes.update(cls.id!, { options: { ...opts, ...patch } });
 
   const saveClass = async () => {
     await db.classes.update(cls.id!, { ...draft, name: draft.name.trim() });
@@ -126,18 +129,13 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
       <section className="card">
         <h2 className="mb-1 font-bold">選項範本</h2>
         <p className="mb-4 text-sm text-muted">新增或編輯學生時可以直接點選。只影響「{cls.name}」，已經填在學生身上的不會被改掉。</p>
-        <OptionList
-          label="幹部職務"
-          items={cls.options.roles}
-          onChange={(roles) => db.classes.update(cls.id!, { options: { ...cls.options, roles } })}
-        />
-        <div className="h-4" />
-        <OptionList
-          label="學生標籤"
-          hint="「需要關注」會出現在首頁的關注名單"
-          items={cls.options.tags}
-          onChange={(tags) => db.classes.update(cls.id!, { options: { ...cls.options, tags } })}
-        />
+        <div className="space-y-4">
+          <OptionList label="幹部職務" items={opts.roles} onChange={(roles) => saveOpts({ roles })} />
+          <OptionList label="學生標籤" hint="「需要關注」會出現在首頁的關注名單" items={opts.tags} onChange={(tags) => saveOpts({ tags })} />
+          <OptionList label="作業科目" items={opts.subjects} onChange={(subjects) => saveOpts({ subjects })} />
+          <OptionList label="違紀類型" items={opts.violationTypes} onChange={(violationTypes) => saveOpts({ violationTypes })} />
+          <PointReasonEditor items={opts.pointReasons} onChange={(pointReasons) => saveOpts({ pointReasons })} />
+        </div>
         <div className="mt-4 text-right">
           <button
             className="text-xs text-muted underline-offset-2 hover:underline"
@@ -248,6 +246,47 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
           <input className="input" autoFocus value={confirmText} onChange={(e) => setConfirmText(e.target.value)} />
         </Modal>
       )}
+    </div>
+  );
+}
+
+function PointReasonEditor({ items, onChange }: { items: PointReason[]; onChange: (v: PointReason[]) => void }) {
+  const [label, setLabel] = useState('');
+  const [delta, setDelta] = useState(1);
+  const add = () => {
+    if (!label.trim() || !delta) return;
+    onChange([...items, { label: label.trim(), delta }]);
+    setLabel('');
+    setDelta(1);
+  };
+  return (
+    <div>
+      <div className="label">常用積分原因</div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {items.map((r, i) => (
+          <span
+            key={i}
+            className={`chip gap-1 border py-1 pl-3 pr-1.5 text-sm ${r.delta > 0 ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-red-300 bg-red-50 text-red-700'}`}
+          >
+            {r.label} {r.delta > 0 ? `+${r.delta}` : r.delta}
+            <button className="opacity-60 hover:opacity-100" aria-label={`移除 ${r.label}`} onClick={() => onChange(items.filter((_, j) => j !== i))}>
+              ×
+            </button>
+          </span>
+        ))}
+        <input className="input w-28 py-1 text-xs" placeholder="＋原因" value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+        <input
+          className="input w-16 py-1 text-xs"
+          type="number"
+          value={delta}
+          onChange={(e) => setDelta(Number(e.target.value))}
+          onKeyDown={(e) => e.key === 'Enter' && add()}
+          aria-label="分數（負數為扣分）"
+        />
+        <button className="btn py-1 text-xs" disabled={!label.trim() || !delta} onClick={add}>
+          新增
+        </button>
+      </div>
     </div>
   );
 }

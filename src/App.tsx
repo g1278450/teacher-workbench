@@ -11,6 +11,9 @@ import { Roster } from './pages/Roster';
 import { ImportExcel } from './pages/ImportExcel';
 import { Settings } from './pages/Settings';
 import { ComingSoon } from './pages/ComingSoon';
+import { Attendance } from './pages/Attendance';
+import { Homework } from './pages/Homework';
+import { Discipline } from './pages/Discipline';
 
 // 用網址 # 記住目前頁面，重新整理不會跳回首頁
 const readHash = (): PageKey => {
@@ -51,6 +54,15 @@ export default function App() {
       break;
     case 'import':
       content = <ImportExcel cls={cls} onNavigate={navigate} />;
+      break;
+    case 'attendance':
+      content = <Attendance cls={cls} />;
+      break;
+    case 'homework':
+      content = <Homework cls={cls} />;
+      break;
+    case 'points':
+      content = <Discipline cls={cls} />;
       break;
     case 'settings':
       content = <Settings cls={cls} onSwitchClass={setClassId} />;

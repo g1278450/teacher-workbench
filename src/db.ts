@@ -3,12 +3,35 @@ import Dexie, { type Table } from 'dexie';
 // ───────── 型別 ─────────
 
 /** 每個班級可自行編輯的選項範本 */
+export interface PointReason {
+  label: string;
+  delta: number;
+}
+
 export interface ClassOptions {
   roles: string[]; // 幹部職務
   tags: string[]; // 關注與性格標籤
+  subjects: string[]; // 作業科目
+  pointReasons: PointReason[]; // 常用加減分原因
+  violationTypes: string[]; // 違紀類型
 }
 
 export const DEFAULT_OPTIONS: ClassOptions = {
+  subjects: ['國語', '數學', '英語', '自然', '社會', '生活', '藝術', '健體'],
+  pointReasons: [
+    { label: '上課專心', delta: 1 },
+    { label: '熱心服務', delta: 1 },
+    { label: '作業優良', delta: 1 },
+    { label: '打掃認真', delta: 1 },
+    { label: '考試進步', delta: 2 },
+    { label: '比賽得獎', delta: 3 },
+    { label: '上課講話', delta: -1 },
+    { label: '忘記帶東西', delta: -1 },
+    { label: '作業遲交', delta: -1 },
+    { label: '打掃未完成', delta: -1 },
+    { label: '與同學衝突', delta: -2 },
+  ],
+  violationTypes: ['上課秩序', '同學衝突', '不當言語', '破壞公物', '霸凌疑慮', '安全違規', '說謊', '其他'],
   roles: ['班長', '副班長', '學藝股長', '風紀股長', '衛生股長', '總務股長', '康樂股長', '體育股長', '輔導股長', '環保股長', '小組長', '國語小老師', '數學小老師'],
   tags: ['需要關注', '熱心助人', '文靜', '活潑', '愛閱讀', '運動好', '需要鼓勵', '特教生', '單親家庭', '隔代教養', '新住民子女', '過敏體質'],
 };
@@ -46,13 +69,25 @@ export interface Student {
 }
 
 export type AttendanceStatus = '出席' | '遲到' | '早退' | '病假' | '事假' | '公假' | '曠課';
+export const ATTENDANCE_STATUSES: AttendanceStatus[] = ['出席', '遲到', '早退', '病假', '事假', '公假', '曠課'];
+/** 算「缺席」的狀態（出勤率用） */
+export const ABSENT_STATUSES: AttendanceStatus[] = ['病假', '事假', '曠課'];
+export type LeavePeriod = '全天' | '上午' | '下午';
+
+/** 一天有點名紀錄＝當天每位學生都有一筆；沒有紀錄的日子視為未點名 */
 export interface Attendance {
   id?: number;
   classId: number;
   studentId: number;
   date: string;
   status: AttendanceStatus;
-  note?: string;
+  period?: LeavePeriod;
+  note?: string; // 事由
+}
+
+/** 舊班級可能缺少後來新增的選項，一律從這裡讀 */
+export function classOptions(cls: ClassInfo): ClassOptions {
+  return { ...DEFAULT_OPTIONS, ...cls.options };
 }
 
 export type HomeworkGrade = '甲' | '乙' | '丙' | '丁' | '未交' | '免做';
