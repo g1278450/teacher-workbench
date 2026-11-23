@@ -19,6 +19,11 @@ import { Timetable } from './pages/Timetable';
 import { Scores } from './pages/Scores';
 import { LedgerPage } from './components/LedgerPage';
 import { LEDGERS } from './lib/ledgers';
+import { Profiles } from './pages/Profiles';
+import { Comments } from './pages/Comments';
+import { Weekly } from './pages/Weekly';
+import { Seating } from './pages/Seating';
+import { Notes } from './pages/Notes';
 
 // 用網址 # 記住目前頁面，重新整理不會跳回首頁
 // claude.ai 保留了 #settings，所以設定頁的網址用 #setup
@@ -92,6 +97,21 @@ export default function App() {
       break;
     case 'settings':
       content = <Settings cls={cls} onSwitchClass={setClassId} />;
+      break;
+    case 'profiles':
+      content = <Profiles cls={cls} onNavigate={navigate} />;
+      break;
+    case 'comments':
+      content = <Comments cls={cls} />;
+      break;
+    case 'weekly':
+      content = <Weekly cls={cls} />;
+      break;
+    case 'seating':
+      content = <Seating key={cls.id} cls={cls} />;
+      break;
+    case 'notes':
+      content = <Notes cls={cls} />;
       break;
     default:
       content = <ComingSoon item={item} />;

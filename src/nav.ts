@@ -39,7 +39,7 @@ export const NAV: { group?: string; items: NavItem[] }[] = [
       { key: 'attendance', label: '考勤請假', icon: 'leave', ready: true },
       { key: 'homework', label: '作業登記', icon: 'homework', ready: true },
       { key: 'points', label: '紀律與違紀', icon: 'discipline', ready: true },
-      { key: 'seating', label: '座位安排', icon: 'seat', ready: false, sprint: 'Sprint 5' },
+      { key: 'seating', label: '座位安排', icon: 'seat', ready: true },
       { key: 'schedule', label: '行程安排', icon: 'calendar', ready: true },
       { key: 'roster', label: '班級名單', icon: 'students', ready: true },
     ],
@@ -47,9 +47,9 @@ export const NAV: { group?: string; items: NavItem[] }[] = [
   {
     group: '學生與成績',
     items: [
-      { key: 'profiles', label: '學生檔案', icon: 'profile', ready: false, sprint: 'Sprint 5' },
+      { key: 'profiles', label: '學生檔案', icon: 'profile', ready: true },
       { key: 'scores', label: '成績分析', icon: 'scores', ready: true },
-      { key: 'comments', label: '期末評語', icon: 'comments', ready: false, sprint: 'Sprint 5' },
+      { key: 'comments', label: '期末評語', icon: 'comments', ready: true },
       { key: 'import', label: '匯入 Excel', icon: 'upload', ready: true },
     ],
   },
@@ -66,9 +66,9 @@ export const NAV: { group?: string; items: NavItem[] }[] = [
     group: '家長與材料',
     items: [
       { key: 'parents', label: '家校溝通', icon: 'parents', ready: true },
-      { key: 'weekly', label: '每週小結', icon: 'weekly', ready: false, sprint: 'Sprint 5' },
+      { key: 'weekly', label: '每週小結', icon: 'weekly', ready: true },
       { key: 'worklog', label: '工作留痕', icon: 'worklog', ready: true },
-      { key: 'notes', label: '我的筆記', icon: 'note', ready: false, sprint: 'Sprint 5' },
+      { key: 'notes', label: '我的筆記', icon: 'note', ready: true },
     ],
   },
   { items: [{ key: 'settings', label: '設定與資料', icon: 'settings', ready: true }] },

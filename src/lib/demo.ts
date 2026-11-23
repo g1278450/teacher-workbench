@@ -128,6 +128,7 @@ async function addDemoHistory(classId: number, ids: number[], r: () => number) {
   });
   await addDemoLedgers(classId, ids, days);
   await addDemoTimetableAndExams(classId, ids, r);
+  await addDemoSprint5(classId, ids, days);
 }
 
 /** 示範課表與兩次評量（第二次有人進步、有人退步） */
@@ -230,5 +231,21 @@ async function addDemoLedgers(classId: number, ids: number[], days: string[]) {
     L('schedule', ahead(1), { time: '10:00', kind: '教學研究', title: '公開授課（國語）', minutes: 40, place: '三年二班' }),
     L('schedule', ahead(2), { time: '08:00', kind: '學生活動', title: '校外教學', minutes: 360, place: '科學博物館' }),
     L('schedule', ahead(4), { time: '15:30', kind: '會議', title: '學年共同備課', minutes: 60, place: '會議室' }),
+  ]);
+}
+
+/** Sprint 5：座位表、筆記、幾則期末評語 */
+async function addDemoSprint5(classId: number, ids: number[], days: string[]) {
+  const cls = await db.classes.get(classId);
+  const term = `${cls?.schoolYear}-${cls?.semester}`;
+  const at = (date: string, module: string, data: Record<string, unknown>, studentId?: number) => ({ classId, module, date, studentId, data, createdAt: Date.now() });
+  const seats: (number | null)[] = [...ids, null, null]; // 5 排 × 6 行，最後兩個空位
+  await db.ledger.bulkAdd([
+    at(days[0], 'seating', { name: '開學座位', rows: 5, cols: 6, seats }),
+    at(days[1], 'notes', { title: '校外教學要準備', content: '・同意書收齊（還差 3 份）\n・確認遊覽車時間\n・提醒帶水壺、午餐、薄外套', pinned: true, color: 'yellow' }),
+    at(days[5], 'notes', { title: '學年會議重點', content: '1. 期末評量範圍下週五前交\n2. 聖誕節活動各班自行規劃\n3. 寒假作業統一份量', pinned: false, color: 'blue' }),
+    at(days[8], 'notes', { title: '多鼓勵他上台', content: '朗讀比賽表現很好，但平常上課不太敢舉手，可以多給機會。', pinned: false, color: 'green' }, ids[2]),
+    at(days[9], 'comments', { term, text: '擔任班長，做事負責盡職，是老師的好幫手。上課專心聆聽，常主動舉手發表意見。作業按時繳交，字跡工整，態度認真。希望下學期繼續保持，更上一層樓！' }, ids[0]),
+    at(days[9], 'comments', { term, text: '喜歡閱讀，知識豐富，在「校內朗讀比賽第二名」中表現亮眼，為班級爭光。若能更勇敢上台發表，一定會更有自信，加油！' }, ids[2]),
   ]);
 }
