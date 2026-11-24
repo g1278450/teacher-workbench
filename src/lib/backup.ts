@@ -10,17 +10,17 @@ export async function exportBackup() {
   const data: Record<string, unknown[]> = {};
   for (const t of ALL_TABLES) data[t] = await db.table(t).toArray();
   const payload = { format: FORMAT, version: FORMAT_VERSION, exportedAt: new Date().toISOString(), data };
-  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-  return saveFile(`導師工作台備份_${todayStr()}.json`, blob);
+  const text = JSON.stringify(payload);
+  return saveFile(`導師工作台備份_${todayStr()}.json`, new Blob([text], { type: 'application/json' }), text);
 }
 
-/** 讀入備份檔：完全取代目前資料 */
-export async function importBackup(file: File): Promise<{ classes: number; students: number }> {
+/** 讀入備份（檔案，或貼上的備份文字）：完全取代目前資料 */
+export async function importBackup(src: File | string): Promise<{ classes: number; students: number }> {
   let payload: any;
   try {
-    payload = JSON.parse(await file.text());
+    payload = JSON.parse(typeof src === 'string' ? src.trim() : await src.text());
   } catch {
-    throw new Error('這個檔案不是有效的備份檔');
+    throw new Error(typeof src === 'string' ? '貼上的內容不完整，請確認有複製到全部的備份文字' : '這個檔案不是有效的備份檔');
   }
   if (payload?.format !== FORMAT || typeof payload.data !== 'object') throw new Error('這個檔案不是導師工作台的備份檔');
   if (payload.version > FORMAT_VERSION) throw new Error('備份檔來自較新版本，請先更新工作台');

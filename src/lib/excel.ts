@@ -4,7 +4,9 @@ import { saveFile } from './save';
 
 function saveWorkbook(wb: XLSX.WorkBook, filename: string) {
   const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
-  return saveFile(filename, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  // 不能下載時：改給 Tab 分欄的文字，貼到試算表會自動分欄
+  const tsv = XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]], { FS: '\t', blankrows: false });
+  return saveFile(filename, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), tsv);
 }
 
 // 名單欄位：Excel 表頭可以用這些名稱之一

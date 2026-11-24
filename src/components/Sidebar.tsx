@@ -65,7 +65,7 @@ export function Sidebar({ cls, page, onNavigate }: { cls: ClassInfo; page: PageK
 
       <SidebarMascot cls={cls} />
       <p className="mt-2 px-2 text-[11px] leading-relaxed text-muted" title="學生資料只存在這台電腦的瀏覽器裡，記得定期到「設定與資料」備份">
-        v0.4.0・資料只存在這台電腦
+        v0.4.1・資料只存在這台電腦
       </p>
     </aside>
   );

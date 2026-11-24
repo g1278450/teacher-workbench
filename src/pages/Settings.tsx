@@ -26,7 +26,9 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
   const dirty = JSON.stringify(draft) !== JSON.stringify(toDraft(cls));
 
   const [newClass, setNewClass] = useState<ClassDraft | null>(null);
-  const [danger, setDanger] = useState<null | { kind: 'deleteClass' | 'restore' | 'clear'; file?: File }>(null);
+  const [danger, setDanger] = useState<null | { kind: 'deleteClass' | 'restore' | 'clear'; file?: File; text?: string }>(null);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState('');
   const [confirmText, setConfirmText] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -46,8 +48,10 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
         const other = classes.find((c) => c.id !== cls.id);
         onSwitchClass(other?.id ?? null);
         toast(`已刪除 ${cls.name}`);
-      } else if (danger.kind === 'restore' && danger.file) {
-        const r = await importBackup(danger.file);
+      } else if (danger.kind === 'restore' && (danger.file || danger.text)) {
+        const r = await importBackup(danger.file ?? danger.text!);
+        setPasteOpen(false);
+        setPasteText('');
         const first = await db.classes.toCollection().first();
         onSwitchClass(first?.id ?? null);
         toast(`已還原 ${r.classes} 個班級、${r.students} 位學生`);
@@ -68,7 +72,7 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
       body: `這個班級的 ${counts[cls.id!] ?? 0} 位學生和所有紀錄都會刪除。`,
       word: cls.name,
     },
-    restore: { title: '從備份還原？', body: `「${danger.file?.name}」會完全取代目前所有班級的資料。`, word: '還原' },
+    restore: { title: '從備份還原？', body: `${danger.file ? `「${danger.file.name}」` : "貼上的備份"}會完全取代目前所有班級的資料。`, word: '還原' },
     clear: { title: '清除所有資料？', body: '所有班級、學生、紀錄都會從這台電腦刪除。', word: '清除' },
   }[danger.kind];
 
@@ -190,8 +194,9 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
           <button
             className="btn-brand"
             onClick={async () => {
-              await exportBackup();
-              toast('備份檔已下載');
+              const r = await exportBackup();
+              if (r === 'saved') toast('備份檔已下載');
+              else if (r === 'declined') toast('已取消下載', 'error');
             }}
           >
             下載備份檔
@@ -199,7 +204,36 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
           <button className="btn" onClick={() => fileRef.current?.click()}>
             從備份檔還原
           </button>
+          <button className="btn" onClick={() => setPasteOpen(true)}>
+            貼上備份文字還原
+          </button>
         </div>
+        {pasteOpen && (
+          <div className="mt-4 space-y-2">
+            <p className="text-sm text-muted">把之前用「複製全部」保存的備份文字整段貼進來：</p>
+            <textarea
+              id="paste-backup"
+              className="input h-32 font-mono text-xs"
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              placeholder='{"format":"teacher-workbench-backup", …'
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                className="btn"
+                onClick={() => {
+                  setPasteOpen(false);
+                  setPasteText('');
+                }}
+              >
+                取消
+              </button>
+              <button className="btn-danger" disabled={!pasteText.trim()} onClick={() => setDanger({ kind: 'restore', text: pasteText })}>
+                用這份備份還原…
+              </button>
+            </div>
+          </div>
+        )}
         <input
           ref={fileRef}
           type="file"
