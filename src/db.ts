@@ -108,7 +108,8 @@ export interface Student {
   seatNo: number;
   name: string;
   gender: Gender;
-  height?: number;
+  height?: number; // 公分
+  weight?: number; // 公斤
   role: string; // 幹部職務
   tags: string[]; // 關注與性格標籤
   groupNo?: number; // 小組編號

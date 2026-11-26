@@ -1,6 +1,7 @@
 // 不能下載時跳出來的「複製保存」視窗
 import { useEffect, useRef, useState } from 'react';
 import { MANUAL_SAVE_EVT, type ManualSave } from '../lib/save';
+import { markBackedUp } from '../lib/backupStatus';
 import { Modal } from './Modal';
 import { useToast } from './Toast';
 
@@ -27,6 +28,7 @@ export function ManualSaveLayer() {
     try {
       await navigator.clipboard.writeText(item.text);
       setCopied(true);
+      if (isBackup) markBackedUp();
       toast('已複製，記得貼上存好');
     } catch {
       ref.current?.focus();
@@ -62,6 +64,7 @@ export function ManualSaveLayer() {
           className="input h-40 font-mono text-xs"
           value={item.text}
           onFocus={(e) => e.currentTarget.select()}
+          onCopy={() => isBackup && markBackedUp()}
         />
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted">

@@ -7,6 +7,7 @@ import { ClassForm, defaultClassDraft, type ClassDraft } from '../components/Cla
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
 import { clearAllData, exportBackup, importBackup } from '../lib/backup';
+import { useBackupStatus } from '../lib/backupStatus';
 
 export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass: (id: number | null) => void }) {
   const toast = useToast();
@@ -28,6 +29,7 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
   const [newClass, setNewClass] = useState<ClassDraft | null>(null);
   const [danger, setDanger] = useState<null | { kind: 'deleteClass' | 'restore' | 'clear'; file?: File; text?: string }>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
+  const backup = useBackupStatus();
   const [pasteText, setPasteText] = useState('');
   const [confirmText, setConfirmText] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -190,6 +192,14 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
         <p className="mb-4 text-sm text-muted">
           資料只存在這台電腦的瀏覽器。清除瀏覽器資料、換電腦之前，一定要先備份。建議每週五備份一次。
         </p>
+        {backup && (
+          <p className={`mb-4 text-sm ${backup.due ? 'font-medium text-amber-700' : 'text-muted'}`}>
+            {backup.last
+              ? `上次備份：${new Date(backup.last).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })}（${backup.days ? `${backup.days} 天前` : '今天'}）`
+              : '這台電腦還沒備份過'}
+            {backup.due && '・該備份囉 💾'}
+          </p>
+        )}
         <div className="flex gap-2">
           <button
             className="btn-brand"

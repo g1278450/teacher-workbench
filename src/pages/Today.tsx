@@ -8,6 +8,7 @@ import { db, type ClassInfo } from '../db';
 import { greeting, semesterWeek, weekdayName } from '../lib/date';
 import { useDashboard } from '../lib/dashboard';
 import { Icon } from '../components/Icon';
+import { BackupReminder } from '../components/BackupReminder';
 import type { PageKey } from '../nav';
 
 const QUICK: { label: string; icon: string; go: PageKey }[] = [
@@ -82,6 +83,7 @@ export function Today({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: Pag
   return (
     <div className="space-y-5">
       <AllDoneCelebration done={students.length > 0 && pending === 0} today={today} />
+      <BackupReminder />
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
         <div className="flex items-end gap-3">
           <span className="text-5xl font-black tabular-nums">

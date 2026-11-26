@@ -105,7 +105,7 @@ export function ImportExcel({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (
             <div className="text-sm">
               <p className="font-medium">支援的欄位</p>
               <p className="mt-1 text-muted">
-                座號、<b className="text-ink">姓名（必填）</b>、性別、身高、職務、小組、家長姓名、家長電話、地址、備註
+                座號、<b className="text-ink">姓名（必填）</b>、性別、身高、體重、職務、小組、家長姓名、家長電話、地址、備註
                 <br />
                 欄位順序不拘，表頭名稱對得上就好；沒有座號會依順序自動編。
               </p>
@@ -184,6 +184,7 @@ export function ImportExcel({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (
                   <th className="py-2">姓名</th>
                   <th className="py-2">性別</th>
                   <th className="py-2">身高</th>
+                  <th className="py-2">體重</th>
                   <th className="py-2">職務</th>
                   <th className="py-2">家長電話</th>
                   <th className="py-2 pr-3">狀態</th>
@@ -197,6 +198,7 @@ export function ImportExcel({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (
                     <td className="font-medium">{r.name || '—'}</td>
                     <td>{r.gender}</td>
                     <td className="tabular-nums">{r.height ?? ''}</td>
+                    <td className="tabular-nums">{r.weight ?? ''}</td>
                     <td>{r.role}</td>
                     <td className="tabular-nums text-muted">{r.parentPhone}</td>
                     <td className="pr-3 text-xs">

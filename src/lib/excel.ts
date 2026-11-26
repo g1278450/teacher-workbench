@@ -14,7 +14,8 @@ const FIELD_ALIASES: Record<string, string[]> = {
   seatNo: ['座號', '座号', '號碼', '学号', '學號', 'No', 'no'],
   name: ['姓名', '名字', '學生姓名', '学生姓名'],
   gender: ['性別', '性别'],
-  height: ['身高', '身高(cm)', '身高cm'],
+  height: ['身高', '身高(cm)', '身高cm', '身高(公分)'],
+  weight: ['體重', '體重(kg)', '體重kg', '體重(公斤)', '体重'],
   role: ['職務', '职务', '幹部', '干部'],
   parentName: ['家長姓名', '家长姓名', '家長', '監護人'],
   parentPhone: ['家長電話', '家长电话', '電話', '联系电话', '聯絡電話'],
@@ -23,7 +24,7 @@ const FIELD_ALIASES: Record<string, string[]> = {
   note: ['備註', '备注'],
 };
 
-export const TEMPLATE_HEADERS = ['座號', '姓名', '性別', '身高', '職務', '小組', '家長姓名', '家長電話', '地址', '備註'];
+export const TEMPLATE_HEADERS = ['座號', '姓名', '性別', '身高', '體重', '職務', '小組', '家長姓名', '家長電話', '地址', '備註'];
 
 export type RosterRow = Omit<Student, 'id' | 'classId' | 'createdAt' | 'tags'> & {
   _row: number; // Excel 第幾列（給老師對照）
@@ -33,8 +34,8 @@ export type RosterRow = Omit<Student, 'id' | 'classId' | 'createdAt' | 'tags'> &
 export function downloadRosterTemplate() {
   const ws = XLSX.utils.aoa_to_sheet([
     TEMPLATE_HEADERS,
-    [1, '王小明', '男', 132, '班長', 1, '王大華', '0912-345-678', 'OO 市中山路 1 號', ''],
-    [2, '林小美', '女', 128, '學藝股長', 2, '林媽媽', '0923-456-789', 'OO 市民生路 2 號', '過敏體質'],
+    [1, '王小明', '男', 132, 29, '班長', 1, '王大華', '0912-345-678', 'OO 市中山路 1 號', ''],
+    [2, '林小美', '女', 128, 26, '學藝股長', 2, '林媽媽', '0923-456-789', 'OO 市民生路 2 號', '過敏體質'],
   ]);
   ws['!cols'] = TEMPLATE_HEADERS.map((h) => ({ wch: h === '備註' || h === '地址' ? 22 : 10 }));
   const wb = XLSX.utils.book_new();
@@ -74,11 +75,14 @@ export async function parseRosterFile(file: File): Promise<{ rows: RosterRow[]; 
     if (!name && r.every((c) => String(c).trim() === '')) return;
     const seatRaw = String(get(r, 'seatNo')).trim();
     const heightRaw = String(get(r, 'height')).trim();
+    const weightRaw = String(get(r, 'weight')).trim();
     const errors: string[] = [];
     if (!name) errors.push('缺少姓名');
     const seatNo = seatRaw ? Number(seatRaw) : NaN;
     const height = heightRaw ? Number(heightRaw) : undefined;
     if (heightRaw && (!Number.isFinite(height) || height! < 80 || height! > 230)) errors.push('身高怪怪的');
+    const weight = weightRaw ? Number(weightRaw) : undefined;
+    if (weightRaw && (!Number.isFinite(weight) || weight! < 10 || weight! > 150)) errors.push('體重怪怪的');
     rows.push({
       _row: headerIdx + i + 2,
       _errors: errors,
@@ -86,6 +90,7 @@ export async function parseRosterFile(file: File): Promise<{ rows: RosterRow[]; 
       name,
       gender: normGender(get(r, 'gender')),
       height: height && Number.isFinite(height) ? height : undefined,
+      weight: weight && Number.isFinite(weight) ? weight : undefined,
       role: String(get(r, 'role')).trim(),
       parentName: String(get(r, 'parentName')).trim(),
       parentPhone: String(get(r, 'parentPhone')).trim(),
@@ -164,7 +169,7 @@ export function exportRows(fileName: string, headers: string[], rows: unknown[][
 export function exportRoster(students: Student[], className: string) {
   const ws = XLSX.utils.aoa_to_sheet([
     TEMPLATE_HEADERS,
-    ...students.map((s) => [s.seatNo, s.name, s.gender, s.height ?? '', s.role, s.groupNo ?? '', s.parentName, s.parentPhone, s.address, s.note]),
+    ...students.map((s) => [s.seatNo, s.name, s.gender, s.height ?? '', s.weight ?? '', s.role, s.groupNo ?? '', s.parentName, s.parentPhone, s.address, s.note]),
   ]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '班級名單');

@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import type { ClassInfo } from '../db';
+import { useRef, useState } from 'react';
+import { db, type ClassInfo, type Student } from '../db';
+import { Modal } from '../components/Modal';
 import { MODULE_LABEL, recordSummary, useClassFacts, type StudentFacts } from '../lib/facts';
 import { setFocusStudent, takeFocusStudent } from '../lib/focus';
 import { shortDate } from '../lib/date';
@@ -20,13 +21,22 @@ export function Profiles({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: 
   const data = useClassFacts(cls);
   const [sel, setSel] = useState<number | null>(() => takeFocusStudent());
   const [q, setQ] = useState('');
+  const [measuring, setMeasuring] = useState(false);
   if (!data) return null;
   const { students, facts } = data;
 
   const head = (
-    <div>
-      <h1 className="page-title">學生檔案</h1>
-      <p className="page-sub">一位學生這學期的出勤、作業、積分、成績和所有紀錄，集中在一頁。</p>
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="page-title">學生檔案</h1>
+        <p className="page-sub">一位學生這學期的出勤、作業、積分、成績和所有紀錄，集中在一頁。</p>
+      </div>
+      {!!students.length && (
+        <button className="btn" onClick={() => setMeasuring(true)}>
+          📏 量身高體重
+        </button>
+      )}
+      {measuring && <MeasureModal students={students} onClose={() => setMeasuring(false)} onSeating={() => onNavigate('seating')} />}
     </div>
   );
   if (!students.length)
@@ -88,10 +98,21 @@ function Detail({ f, onComment, onRoster }: { f: StudentFacts; onComment: () => 
             <span className="text-2xl font-bold">{s.name}</span>
             <span className="text-sm text-muted">
               {s.seatNo} 號・{s.gender || '—'}
-              {s.height ? `・${s.height} cm` : ''}
               {s.groupNo ? `・第 ${s.groupNo} 組` : ''}
             </span>
             {s.role && <span className="chip bg-ink text-white">{s.role}</span>}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <label className="flex items-center gap-1.5">
+              <span className="text-muted">身高</span>
+              <BodyInput s={s} field="height" />
+              <span className="text-muted">cm</span>
+            </label>
+            <label className="flex items-center gap-1.5">
+              <span className="text-muted">體重</span>
+              <BodyInput s={s} field="weight" />
+              <span className="text-muted">kg</span>
+            </label>
           </div>
           {!!s.tags.length && (
             <div className="flex flex-wrap gap-1">
@@ -240,5 +261,129 @@ function Detail({ f, onComment, onRoster }: { f: StudentFacts; onComment: () => 
         )}
       </div>
     </div>
+  );
+}
+
+// ───── 身高體重 ─────
+
+const BODY_RANGE = { height: [80, 230], weight: [10, 150] } as const;
+type BodyField = keyof typeof BODY_RANGE;
+
+/** 輸入值轉數字；空白＝清除，超出合理範圍回 null（不存） */
+function parseBody(field: BodyField, raw: string): number | undefined | null {
+  const t = raw.trim();
+  if (!t) return undefined;
+  const n = Math.round(Number(t) * 10) / 10;
+  const [lo, hi] = BODY_RANGE[field];
+  return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
+}
+
+/** 一格身高或體重：離開欄位或按 Enter 就存 */
+function BodyInput({
+  s,
+  field,
+  className = '',
+  onEnter,
+  inputRef,
+}: {
+  s: Student;
+  field: BodyField;
+  className?: string;
+  onEnter?: () => void;
+  inputRef?: (el: HTMLInputElement | null) => void;
+}) {
+  const [bad, setBad] = useState(false);
+  const save = (raw: string) => {
+    const v = parseBody(field, raw);
+    if (v === null) return setBad(true);
+    setBad(false);
+    if (v !== s[field]) db.students.update(s.id!, field === 'height' ? { height: v } : { weight: v });
+  };
+  return (
+    <input
+      key={`${s.id}-${s[field] ?? ''}`}
+      ref={inputRef}
+      type="number"
+      step={field === 'weight' ? 0.1 : 1}
+      inputMode="decimal"
+      defaultValue={s[field] ?? ''}
+      placeholder="—"
+      title={bad ? `數字怪怪的（合理範圍 ${BODY_RANGE[field][0]}–${BODY_RANGE[field][1]}）` : undefined}
+      className={`input w-20 py-1 text-right tabular-nums ${bad ? 'border-danger bg-danger/5' : ''} ${className}`}
+      onBlur={(e) => save(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          save(e.currentTarget.value);
+          onEnter?.();
+        }
+      }}
+    />
+  );
+}
+
+/** 全班一起量：一列一位，按 Enter 跳到下一位同一欄 */
+function MeasureModal({ students, onClose, onSeating }: { students: Student[]; onClose: () => void; onSeating: () => void }) {
+  const refs = useRef<Record<string, HTMLInputElement | null>>({});
+  const focus = (i: number, f: BodyField) => {
+    const el = refs.current[`${i}-${f}`];
+    el?.focus();
+    el?.select();
+  };
+  const done = students.filter((s) => s.height && s.weight).length;
+  return (
+    <Modal
+      title="量身高體重"
+      wide
+      onClose={onClose}
+      footer={
+        <>
+          <span className="mr-auto text-sm text-muted">
+            已填 {done} / {students.length} 人
+          </span>
+          <button className="btn" onClick={onSeating}>
+            去排座位
+          </button>
+          <button className="btn-primary" onClick={onClose}>
+            完成
+          </button>
+        </>
+      }
+    >
+      <p className="mb-3 text-sm text-muted">輸入完按 Enter 會跳到下一位，離開欄位就自動存。身高單位公分、體重單位公斤。</p>
+      <div className="max-h-[60vh] overflow-y-auto">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 bg-card text-left text-xs text-muted">
+            <tr>
+              <th className="w-12 py-2">座號</th>
+              <th className="py-2">姓名</th>
+              <th className="w-12 py-2">性別</th>
+              <th className="w-28 py-2 text-right">身高 (cm)</th>
+              <th className="w-28 py-2 text-right">體重 (kg)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {students.map((s, i) => (
+              <tr key={s.id} className="border-t border-line/60">
+                <td className="py-1 tabular-nums text-muted">{s.seatNo}</td>
+                <td className="py-1 font-medium">{s.name}</td>
+                <td className="py-1">{s.gender}</td>
+                {(['height', 'weight'] as const).map((f) => (
+                  <td key={f} className="py-1 text-right">
+                    <BodyInput
+                      s={s}
+                      field={f}
+                      className="ml-auto"
+                      inputRef={(el) => (refs.current[`${i}-${f}`] = el)}
+                      onEnter={() => (i + 1 < students.length ? focus(i + 1, f) : f === 'height' && focus(0, 'weight'))}
+                    />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Modal>
   );
 }

@@ -6,15 +6,20 @@ import { RoamingMascot } from '../fx/RoamHorse';
 import { santaFly } from '../fx/Santa';
 import { mascotLines, useDashboard } from '../lib/dashboard';
 import type { ClassInfo } from '../db';
+import { useBackupStatus } from '../lib/backupStatus';
+import { backupMessage } from './BackupReminder';
 
 /** 側邊欄最下面的吉祥物：每一頁都看得到 */
 function SidebarMascot({ cls }: { cls: ClassInfo }) {
   const { season } = useFx();
   const d = useDashboard(cls);
+  const backup = useBackupStatus();
   if (!d) return null;
+  // 該備份了：排在第一句輪流說，備份完才停
+  const remind = backup?.due ? [`${backupMessage(backup.days, backup.last)}，到「設定與資料」備份一下吧 💾`] : [];
   return (
     <div className="mt-2 px-1">
-      <RoamingMascot lines={mascotLines(d, season === 'christmas')} />
+      <RoamingMascot lines={[...remind, ...mascotLines(d, season === 'christmas')]} />
     </div>
   );
 }
@@ -65,7 +70,7 @@ export function Sidebar({ cls, page, onNavigate }: { cls: ClassInfo; page: PageK
 
       <SidebarMascot cls={cls} />
       <p className="mt-2 px-2 text-[11px] leading-relaxed text-muted" title="學生資料只存在這台電腦的瀏覽器裡，記得定期到「設定與資料」備份">
-        v0.4.1・資料只存在這台電腦
+        v0.4.3・資料只存在這台電腦
       </p>
     </aside>
   );

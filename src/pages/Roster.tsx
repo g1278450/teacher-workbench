@@ -12,6 +12,7 @@ const emptyDraft = (seatNo: number): Draft => ({
   name: '',
   gender: '',
   height: undefined,
+  weight: undefined,
   role: '',
   tags: [],
   groupNo: undefined,
@@ -173,6 +174,7 @@ export function Roster({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: Pa
                 <th className="py-2">姓名</th>
                 <th className="w-10 py-2">性別</th>
                 <th className="w-12 py-2">身高</th>
+                <th className="w-12 py-2">體重</th>
                 <th className="py-2">職務</th>
                 <th className="w-12 py-2">小組</th>
                 <th className="py-2">標籤</th>
@@ -195,6 +197,7 @@ export function Roster({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: Pa
                   </td>
                   <td>{s.gender}</td>
                   <td className="tabular-nums">{s.height ?? ''}</td>
+                  <td className="tabular-nums">{s.weight ?? ''}</td>
                   <td>{s.role}</td>
                   <td className="tabular-nums">{s.groupNo ?? ''}</td>
                   <td>
@@ -349,8 +352,18 @@ function StudentModal(props: {
             onChange={(e) => set('height', e.target.value ? Number(e.target.value) : undefined)}
           />
         </div>
-        <div className="col-span-2">
-          <label className="label">職務（可選或自己打）</label>
+        <div>
+          <label className="label">體重 (kg)</label>
+          <input
+            className="input"
+            type="number"
+            step="0.1"
+            value={d.weight ?? ''}
+            onChange={(e) => set('weight', e.target.value ? Number(e.target.value) : undefined)}
+          />
+        </div>
+        <div>
+          <label className="label">職務</label>
           <input className="input" list="role-options" value={d.role} onChange={(e) => set('role', e.target.value)} />
           <datalist id="role-options">
             {props.cls.options.roles.map((r) => (

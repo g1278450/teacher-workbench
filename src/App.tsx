@@ -18,6 +18,7 @@ import { Parents } from './pages/Parents';
 import { Timetable } from './pages/Timetable';
 import { Scores } from './pages/Scores';
 import { LedgerPage } from './components/LedgerPage';
+import { CounselingMonthly } from './components/CounselingMonthly';
 import { LEDGERS } from './lib/ledgers';
 import { Profiles } from './pages/Profiles';
 import { Comments } from './pages/Comments';
@@ -84,7 +85,9 @@ export default function App() {
     case 'worklog':
     case 'schedule':
       // key 讓切換台帳時重置篩選狀態
-      content = <LedgerPage key={page} cls={cls} config={LEDGERS[page]} />;
+      content = (
+        <LedgerPage key={page} cls={cls} config={LEDGERS[page]} extra={page === 'counseling' ? <CounselingMonthly cls={cls} onNavigate={navigate} /> : undefined} />
+      );
       break;
     case 'timetable':
       content = <Timetable cls={cls} />;

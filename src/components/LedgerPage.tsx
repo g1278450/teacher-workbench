@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type ClassInfo, type LedgerEntry, type Student } from '../db';
 import { fieldOptions, type FieldDef, type LedgerConfig } from '../lib/ledgers';
@@ -20,9 +20,11 @@ export function LedgerPage({
   cls,
   config,
   embedded,
+  extra,
 }: {
   cls: ClassInfo;
   config: LedgerConfig;
+  extra?: ReactNode; // 放在統計數字下面的額外區塊（例：輔導月統計）
   embedded?: boolean; // 嵌在其他頁面時不顯示大標題
 }) {
   const toast = useToast();
@@ -119,6 +121,8 @@ export function LedgerPage({
       {config.privacy && <p className="rounded-xl bg-brand-soft/60 px-4 py-2 text-sm">🔒 {config.privacy}</p>}
 
       <StatRow items={stats} />
+
+      {extra}
 
       {config.chart && (
         <div className="card">

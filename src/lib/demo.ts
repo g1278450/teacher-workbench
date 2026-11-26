@@ -51,6 +51,7 @@ export async function createDemoClass(): Promise<number> {
       name,
       gender,
       height: Math.round(124 + r() * 20 + (gender === '男' ? 1 : 0)),
+      weight: Math.round((22 + r() * 14) * 10) / 10,
       role: i <= roles.length ? roles[(i * 7) % roles.length] : '',
       tags: [...new Set(tags)],
       groupNo: ((i - 1) % 6) + 1,
@@ -199,6 +200,13 @@ async function addDemoLedgers(classId: number, ids: number[], days: string[]) {
     // 心理輔導
     L('counseling', days[4], { concern: '家庭變故', risk: '中', content: '父母分居中，學生表示想念爸爸。給予情緒支持，鼓勵寫日記。', referred: true, nextDate: ahead(3) }, ids[13]),
     L('counseling', days[7], { concern: '人際關係', risk: '低', content: '下課常一個人，安排熱心同學邀請一起玩。', referred: false, nextDate: ahead(6) }, ids[21]),
+    L('counseling', days[9], { concern: '家庭變故', risk: '中', content: '追蹤：搬家後睡眠改善，但仍提到想念爸爸。', referred: true, nextDate: ahead(5) }, ids[13]),
+    L('counseling', days[1], { concern: '情緒困擾', risk: '高', content: '因同學玩笑大哭，說「大家都討厭我」。陪伴冷靜，通報輔導室。', referred: true, nextDate: ahead(2) }, ids[18]),
+    L('counseling', days[5], { concern: '情緒困擾', risk: '高', content: '追蹤：情緒較穩定，願意在下課和同學說話。', referred: true, nextDate: ahead(4) }, ids[18]),
+    L('talks', days[0], { kind: '學習狀況', way: '個別談話', content: '作業又沒交，說忘記帶回家。', result: '放學前在聯絡簿上打勾確認', followUp: true }, ids[4]),
+    L('talks', days[7], { kind: '學習狀況', way: '個別談話', content: '追蹤：這週作業交了 3 次，給予鼓勵。', result: '繼續保持', followUp: false }, ids[4]),
+    L('talks', days[2], { kind: '人際關係', way: '個別談話', content: '下課一個人在走廊，問了說不知道怎麼加入遊戲。', result: '請小組長邀請一起玩', followUp: true }, ids[21]),
+    L('talks', days[4], { kind: '行為表現', way: '個別談話', content: '上課和隔壁同學講話被提醒 3 次。', result: '暫時調整座位', followUp: false }, ids[9]),
     // 安全
     L('safety', days[2], { kind: '意外受傷', place: '操場', detail: '跑步時跌倒，膝蓋擦傷。', action: '送健康中心擦藥，聯絡簿告知家長', notifiedParent: true, closed: true }, ids[7]),
     L('safety', days[5], { kind: '設施隱患', place: '教室後門', detail: '門把鬆動，容易夾到手。', action: '已通報總務處', notifiedParent: false, closed: false }),
