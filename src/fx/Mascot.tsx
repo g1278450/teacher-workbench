@@ -110,7 +110,7 @@ export function SpeechBubble({ text, above }: { text: string; above?: boolean })
   useEffect(() => {
     if (!on) return setN(text.length);
     setN(0);
-    const t = setInterval(() => setN((x) => (x >= text.length ? (clearInterval(t), x) : x + 1)), 45);
+    const t: number = window.setInterval(() => setN((x) => (x >= text.length ? (clearInterval(t), x) : x + 1)), 45);
     return () => clearInterval(t);
   }, [text, on]);
   if (!text) return null;

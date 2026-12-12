@@ -1,6 +1,7 @@
 import type { ClassInfo } from '../db';
 import type { FontSize, Theme } from '../lib/prefs';
 import { useFx, type MascotChoice, type ThemeChoice } from '../fx/settings';
+import { CloudButton } from './Cloud';
 
 const SIZES: { v: FontSize; label: string }[] = [
   { v: 'standard', label: '標準' },
@@ -83,6 +84,7 @@ export function TopBar(props: {
       </label>
 
       <div className="flex items-center gap-4">
+        <CloudButton />
         <FxControls />
         <div className="seg" role="group" aria-label="字體大小">
           {SIZES.map((s) => (

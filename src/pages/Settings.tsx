@@ -8,9 +8,12 @@ import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
 import { clearAllData, exportBackup, importBackup } from '../lib/backup';
 import { useBackupStatus } from '../lib/backupStatus';
+import { useCloud } from '../lib/sync';
+import { CloudButton } from '../components/Cloud';
 
 export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass: (id: number | null) => void }) {
   const toast = useToast();
+  const cloud = useCloud();
   const classes = useLiveQuery(() => db.classes.toArray()) ?? [];
   const counts = useLiveQuery(async () => {
     const out: Record<number, number> = {};
@@ -187,10 +190,28 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
         </div>
       </section>
 
+      {cloud.enabled && (
+        <section className="card">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="mb-1 font-bold">雲端同步</h2>
+              <p className="text-sm text-muted">
+                {cloud.auth === 'in'
+                  ? `已登入 ${cloud.email}。改動會自動上傳，換電腦登入同一個帳號就能接著用。`
+                  : '登入後資料會自動存到雲端，換電腦、換瀏覽器都能拿到自己的班級資料。'}
+              </p>
+            </div>
+            <CloudButton />
+          </div>
+        </section>
+      )}
+
       <section className="card">
         <h2 className="mb-1 font-bold">備份與還原</h2>
         <p className="mb-4 text-sm text-muted">
-          資料只存在這台電腦的瀏覽器。清除瀏覽器資料、換電腦之前，一定要先備份。建議每週五備份一次。
+          {cloud.auth === 'in'
+            ? '已經有雲端同步，備份檔可以當作額外的保險，例如學期結束時留一份。'
+            : '資料只存在這台電腦的瀏覽器。清除瀏覽器資料、換電腦之前，一定要先備份。建議每週五備份一次。'}
         </p>
         {backup && (
           <p className={`mb-4 text-sm ${backup.due ? 'font-medium text-amber-700' : 'text-muted'}`}>

@@ -8,6 +8,7 @@ import { mascotLines, useDashboard } from '../lib/dashboard';
 import type { ClassInfo } from '../db';
 import { useBackupStatus } from '../lib/backupStatus';
 import { backupMessage } from './BackupReminder';
+import { useCloud } from '../lib/sync';
 
 /** 側邊欄最下面的吉祥物：每一頁都看得到 */
 function SidebarMascot({ cls }: { cls: ClassInfo }) {
@@ -26,6 +27,7 @@ function SidebarMascot({ cls }: { cls: ClassInfo }) {
 
 export function Sidebar({ cls, page, onNavigate }: { cls: ClassInfo; page: PageKey; onNavigate: (p: PageKey) => void }) {
   const { season, motion } = useFx();
+  const cloud = useCloud();
   const xmas = season === 'christmas';
   return (
     <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-line bg-card/60 px-3 py-5">
@@ -69,8 +71,11 @@ export function Sidebar({ cls, page, onNavigate }: { cls: ClassInfo; page: PageK
       </nav>
 
       <SidebarMascot cls={cls} />
-      <p className="mt-2 px-2 text-[11px] leading-relaxed text-muted" title="學生資料只存在這台電腦的瀏覽器裡，記得定期到「設定與資料」備份">
-        v0.4.3・資料只存在這台電腦
+      <p
+        className="mt-2 px-2 text-[11px] leading-relaxed text-muted"
+        title={cloud.auth === 'in' ? `資料會自動同步到 ${cloud.email} 的雲端帳號` : '學生資料只存在這台電腦的瀏覽器裡，記得定期到「設定與資料」備份'}
+      >
+        v0.5.0・{cloud.auth === 'in' ? '雲端同步中' : '資料只存在這台電腦'}
       </p>
     </aside>
   );
