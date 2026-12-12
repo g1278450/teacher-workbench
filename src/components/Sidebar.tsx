@@ -75,7 +75,7 @@ export function Sidebar({ cls, page, onNavigate }: { cls: ClassInfo; page: PageK
         className="mt-2 px-2 text-[11px] leading-relaxed text-muted"
         title={cloud.auth === 'in' ? `資料會自動同步到 ${cloud.email} 的雲端帳號` : '學生資料只存在這台電腦的瀏覽器裡，記得定期到「設定與資料」備份'}
       >
-        v0.5.0・{cloud.auth === 'in' ? '雲端同步中' : '資料只存在這台電腦'}
+        v0.6.0・{cloud.auth === 'in' ? '雲端同步中' : '資料只存在這台電腦'}
       </p>
     </aside>
   );

@@ -6,6 +6,7 @@ export type PageKey =
   | 'homework'
   | 'points'
   | 'seating'
+  | 'broadcast'
   | 'schedule'
   | 'roster'
   | 'profiles'
@@ -40,6 +41,7 @@ export const NAV: { group?: string; items: NavItem[] }[] = [
       { key: 'homework', label: '作業登記', icon: 'homework', ready: true },
       { key: 'points', label: '紀律與違紀', icon: 'discipline', ready: true },
       { key: 'seating', label: '座位安排', icon: 'seat', ready: true },
+      { key: 'broadcast', label: '廣播點名', icon: 'megaphone', ready: true },
       { key: 'schedule', label: '行程安排', icon: 'calendar', ready: true },
       { key: 'roster', label: '班級名單', icon: 'students', ready: true },
     ],

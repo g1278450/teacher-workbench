@@ -1,0 +1,378 @@
+import { useEffect, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, type ClassInfo, type Student } from '../db';
+import { Modal } from '../components/Modal';
+import { Empty } from '../components/ui';
+import { useToast } from '../components/Toast';
+import {
+  announce,
+  loadBroadcast,
+  CALL_MODES,
+  NAME_ONLY,
+  preview,
+  previewClip,
+  RECORD_MAX_MS,
+  recordUnavailable,
+  saveBroadcast,
+  startRecording,
+  stopBroadcast,
+  useVoicePrefs,
+  useZhVoices,
+  type BroadcastCommand,
+  type BroadcastData,
+  type VoicePrefs,
+} from '../lib/broadcast';
+
+interface Calling {
+  key: number;
+  student?: Student;
+  command: BroadcastCommand;
+}
+
+export function Broadcast({ cls }: { cls: ClassInfo }) {
+  const students = useLiveQuery(() => db.students.where('classId').equals(cls.id!).sortBy('seatNo'), [cls.id]);
+  const bc = useLiveQuery(() => loadBroadcast(cls), [cls.id]);
+  const [prefs, setPrefs] = useVoicePrefs();
+  const [cmdId, setCmdId] = useState(NAME_ONLY);
+  const [calling, setCalling] = useState<Calling | null>(null);
+  const [last, setLast] = useState<Omit<Calling, 'key'> | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [modal, setModal] = useState<null | 'voice' | 'readings'>(null);
+  const hideTimer = useRef<number>();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && stop();
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      stopBroadcast();
+    };
+  }, []);
+
+  if (!students || !bc) return null;
+  const data = bc.data;
+  const save = (next: BroadcastData) => saveBroadcast(cls, bc.id, next);
+  const command = data.commands.find((c) => c.id === cmdId) ?? data.commands[0];
+  const reading = (s: Student) => data.readings[String(s.id)]?.trim() || s.name;
+
+  const play = async (c: Omit<Calling, 'key'>) => {
+    clearTimeout(hideTimer.current);
+    const key = Date.now();
+    setCalling({ ...c, key });
+    setLast(c);
+    const finished = await announce({ seatNo: c.student?.seatNo, name: c.student ? reading(c.student) : undefined, command: c.command }, prefs);
+    if (finished) hideTimer.current = window.setTimeout(() => setCalling((cur) => (cur?.key === key ? null : cur)), 1500);
+  };
+  function stop() {
+    stopBroadcast();
+    clearTimeout(hideTimer.current);
+    setCalling(null);
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="page-title">廣播點名</h1>
+          <p className="mt-1 text-sm text-muted">先選口令，再點學生的名字，電腦會「叮咚」一聲後叫名字、說口令。按 Esc 可以停止。</p>
+        </div>
+        <div className="flex gap-2">
+          <button className="btn" disabled={!last} onClick={() => last && play(last)}>
+            🔁 再播一次
+          </button>
+          <button className="btn" onClick={() => setModal('readings')}>
+            名字念法
+          </button>
+          <button className="btn" onClick={() => setModal('voice')}>
+            ⚙ 聲音設定
+          </button>
+        </div>
+      </div>
+
+      <section className="card">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="font-bold">口令</h2>
+          <button className="text-sm text-muted underline-offset-2 hover:underline" onClick={() => setEditing((v) => !v)}>
+            {editing ? '完成' : '編輯口令／錄音'}
+          </button>
+        </div>
+        {editing ? (
+          <CommandEditor data={data} onSave={save} prefs={prefs} />
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {data.commands.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => setCmdId(c.id)}
+                className={`rounded-full border px-4 py-2 text-base transition ${c.id === command.id ? 'border-ink bg-ink text-white' : 'border-line bg-card hover:border-ink/40'}`}
+              >
+                {c.text}
+                {c.audio && <span className="ml-1 text-xs opacity-70">🎙</span>}
+              </button>
+            ))}
+            {command.id !== NAME_ONLY && (
+              <button className="rounded-full border border-dashed border-line px-4 py-2 text-base text-muted hover:text-ink" onClick={() => play({ command })} title="不叫名字，直接對全班說">
+                📢 只播口令
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-bold">
+            全班名單 <span className="text-sm font-normal text-muted">點名字就廣播</span>
+          </h2>
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-muted">叫法</span>
+            <div className="seg" role="group" aria-label="叫法">
+              {CALL_MODES.map((m) => (
+                <button key={m.v} aria-pressed={prefs.callMode === m.v} onClick={() => setPrefs({ callMode: m.v })}>
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        {students.length ? (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2">
+            {students.map((s) => {
+              const active = calling?.student?.id === s.id;
+              return (
+                <button
+                  key={s.id}
+                  onClick={() => play({ student: s, command })}
+                  className={`flex items-center gap-2 rounded-xl border px-3 py-3 text-left text-lg transition ${active ? 'border-ink bg-brand' : 'border-line bg-card hover:border-ink/40 hover:bg-paper'}`}
+                >
+                  <span className="w-7 shrink-0 text-right text-sm tabular-nums text-muted">{s.seatNo}</span>
+                  <span className="truncate font-medium">{s.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <Empty>還沒有學生，先到「班級名單」新增。</Empty>
+        )}
+      </section>
+
+      {calling && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-6" onClick={stop}>
+          <div className="rounded-3xl bg-card px-16 py-12 text-center shadow-2xl">
+            <div className="text-3xl">📢</div>
+            {calling.student ? (
+              <div className="mt-3 text-6xl font-black">
+                {prefs.callMode === 'no' ? (
+                  <span className="tabular-nums">{calling.student.seatNo} 號</span>
+                ) : (
+                  <>
+                    {prefs.callMode === 'both' && <span className="mr-4 text-4xl text-muted tabular-nums">{calling.student.seatNo} 號</span>}
+                    {calling.student.name}
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="mt-3 text-3xl font-bold text-muted">全班</div>
+            )}
+            {calling.command.id !== NAME_ONLY && <div className="mt-4 inline-block rounded-2xl bg-brand px-6 py-2 text-5xl font-bold">{calling.command.text}</div>}
+            <div className="mt-6 text-xs text-muted">點一下或按 Esc 停止</div>
+          </div>
+        </div>
+      )}
+
+      {modal === 'voice' && <VoiceModal prefs={prefs} onChange={setPrefs} onClose={() => setModal(null)} />}
+      {modal === 'readings' && <ReadingsModal students={students} data={data} onSave={save} prefs={prefs} onClose={() => setModal(null)} />}
+    </div>
+  );
+}
+
+/** 編輯口令：改字、錄自己的聲音、新增刪除 */
+function CommandEditor({ data, onSave, prefs }: { data: BroadcastData; onSave: (d: BroadcastData) => Promise<unknown>; prefs: VoicePrefs }) {
+  const [text, setText] = useState('');
+  const setCmd = (id: string, patch: Partial<BroadcastCommand>) =>
+    onSave({ ...data, commands: data.commands.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
+  const add = () => {
+    const t = text.trim();
+    if (!t) return;
+    onSave({ ...data, commands: [...data.commands, { id: `c${Date.now()}`, text: t }] });
+    setText('');
+  };
+  return (
+    <div className="space-y-2">
+      {data.commands.map((c) =>
+        c.id === NAME_ONLY ? null : (
+          <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line px-3 py-2">
+            <input className="input w-48 py-1" defaultValue={c.text} onBlur={(e) => e.target.value.trim() && e.target.value !== c.text && setCmd(c.id, { text: e.target.value.trim() })} />
+            <button className="btn py-1 text-xs" onClick={() => (c.audio ? previewClip(c.audio, prefs) : preview(c.text, prefs))}>
+              ▶ 試聽
+            </button>
+            <Recorder hasClip={!!c.audio} onDone={(audio) => setCmd(c.id, { audio })} />
+            {c.audio && (
+              <button className="text-xs text-muted hover:text-danger" onClick={() => setCmd(c.id, { audio: undefined })}>
+                刪掉錄音，改回電腦語音
+              </button>
+            )}
+            <span className="flex-1" />
+            <button
+              className="text-xs text-muted hover:text-danger"
+              onClick={() => confirm(`刪除口令「${c.text}」？`) && onSave({ ...data, commands: data.commands.filter((x) => x.id !== c.id) })}
+            >
+              刪除
+            </button>
+          </div>
+        ),
+      )}
+      <div className="flex gap-2 pt-1">
+        <input className="input w-48 py-1" placeholder="新增口令，例如：請交作業" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+        <button className="btn py-1" disabled={!text.trim()} onClick={add}>
+          ＋ 新增
+        </button>
+      </div>
+      <p className="pt-1 text-xs text-muted">🎙 錄自己的聲音後，廣播時這個口令會播你的錄音（每段最多 {RECORD_MAX_MS / 1000} 秒）。名字一律用電腦語音念。</p>
+    </div>
+  );
+}
+
+function Recorder({ hasClip, onDone }: { hasClip: boolean; onDone: (dataUrl: string) => void }) {
+  const toast = useToast();
+  const [rec, setRec] = useState<null | { stop: () => void; startedAt: number }>(null);
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (!rec) return;
+    const iv = window.setInterval(() => setLeft(Math.max(0, Math.ceil((RECORD_MAX_MS - (Date.now() - rec.startedAt)) / 1000))), 200);
+    return () => clearInterval(iv);
+  }, [rec]);
+
+  const start = async () => {
+    const why = recordUnavailable();
+    if (why) return toast(why, 'error');
+    try {
+      const r = await startRecording();
+      setLeft(RECORD_MAX_MS / 1000);
+      setRec({ stop: r.stop, startedAt: Date.now() });
+      r.result
+        .then((url) => {
+          onDone(url);
+          toast('錄好了，可以按「試聽」聽聽看');
+        })
+        .catch((e) => toast((e as Error).message, 'error'))
+        .finally(() => setRec(null));
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+
+  return rec ? (
+    <button className="btn border-danger bg-red-50 py-1 text-xs text-danger" onClick={rec.stop}>
+      ⏹ 停止錄音（{left} 秒）
+    </button>
+  ) : (
+    <button className="btn py-1 text-xs" onClick={start}>
+      🎙 {hasClip ? '重錄' : '錄自己的聲音'}
+    </button>
+  );
+}
+
+function VoiceModal({ prefs, onChange, onClose }: { prefs: VoicePrefs; onChange: (p: Partial<VoicePrefs>) => void; onClose: () => void }) {
+  const voices = useZhVoices();
+  const sample = (p: VoicePrefs) => preview('1號，王小明，起立', p);
+  return (
+    <Modal title="聲音設定" onClose={onClose} footer={<button className="btn-primary" onClick={onClose}>完成</button>}>
+      <p className="mb-4 text-xs text-muted">每台電腦內建的語音不一樣，這些設定只存在這台電腦。</p>
+      <label className="label">語音</label>
+      <div className="flex gap-2">
+        <select className="input" value={prefs.voice} onChange={(e) => onChange({ voice: e.target.value })}>
+          <option value="">自動</option>
+          {voices.map((v) => (
+            <option key={v.voiceURI} value={v.voiceURI}>
+              {v.name}
+              {v.localService ? '' : '（需連網）'}
+            </option>
+          ))}
+        </select>
+        <button className="btn shrink-0" onClick={() => sample(prefs)}>
+          ▶ 試聽
+        </button>
+      </div>
+      {!voices.length && (
+        <p className="mt-2 text-xs text-amber-700">這台電腦找不到台灣國語的語音。Windows 可以到「設定 → 時間與語言 → 語音」加裝「中文（台灣）」語音。</p>
+      )}
+      <p className="mt-2 text-xs text-muted">想要更自然的聲音：用 Microsoft Edge 打開，會多出「曉臻、曉雨、雲哲」等台灣自然語音（需連網）。</p>
+
+      <label className="label mt-4">語速：{prefs.rate.toFixed(1)}</label>
+      <input type="range" className="w-full" min={0.6} max={1.3} step={0.1} value={prefs.rate} onChange={(e) => onChange({ rate: Number(e.target.value) })} />
+      <label className="label mt-3">音量：{Math.round(prefs.volume * 100)}%</label>
+      <input type="range" className="w-full" min={0.2} max={1} step={0.1} value={prefs.volume} onChange={(e) => onChange({ volume: Number(e.target.value) })} />
+
+      <div className="mt-4 space-y-2 text-sm">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={prefs.chime} onChange={(e) => onChange({ chime: e.target.checked })} /> 廣播前先「叮咚」一聲
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={prefs.repeat === 2} onChange={(e) => onChange({ repeat: e.target.checked ? 2 : 1 })} /> 名字（座號）念兩次
+        </label>
+      </div>
+    </Modal>
+  );
+}
+
+/** 破音字念錯時，填一個同音字當念法；畫面上還是顯示原本的名字 */
+function ReadingsModal({
+  students,
+  data,
+  onSave,
+  prefs,
+  onClose,
+}: {
+  students: Student[];
+  data: BroadcastData;
+  onSave: (d: BroadcastData) => Promise<unknown>;
+  prefs: VoicePrefs;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState<Record<string, string>>(data.readings);
+  const toast = useToast();
+  const done = async () => {
+    const readings = Object.fromEntries(Object.entries(draft).filter(([, v]) => v.trim()));
+    await onSave({ ...data, readings });
+    toast('念法已儲存');
+    onClose();
+  };
+  return (
+    <Modal
+      title="名字念法"
+      wide
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>
+            取消
+          </button>
+          <button className="btn-primary" onClick={done}>
+            儲存
+          </button>
+        </>
+      }
+    >
+      <p className="mb-4 text-sm text-muted">
+        電腦常把破音字念錯（例如「曾」「單」「樂」）。按 ▶ 聽聽看，念錯的話在右邊填同音字，例如「曾小華」填「增小華」。空白＝照名字念。
+      </p>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-2">
+        {students.map((s) => {
+          const k = String(s.id);
+          const say = draft[k]?.trim() || s.name;
+          return (
+            <div key={s.id} className="flex items-center gap-2 text-sm">
+              <span className="w-6 text-right tabular-nums text-muted">{s.seatNo}</span>
+              <span className="w-20 truncate font-medium">{s.name}</span>
+              <button className="text-muted hover:text-ink" title="試聽" onClick={() => preview(say, prefs)}>
+                ▶
+              </button>
+              <input className="input flex-1 py-1" placeholder="念法（選填）" value={draft[k] ?? ''} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
+            </div>
+          );
+        })}
+      </div>
+    </Modal>
+  );
+}

@@ -25,6 +25,7 @@ import { Comments } from './pages/Comments';
 import { Weekly } from './pages/Weekly';
 import { Seating } from './pages/Seating';
 import { Notes } from './pages/Notes';
+import { Broadcast } from './pages/Broadcast';
 
 // 用網址 # 記住目前頁面，重新整理不會跳回首頁
 // claude.ai 保留了 #settings，所以設定頁的網址用 #setup
@@ -112,6 +113,9 @@ export default function App() {
       break;
     case 'seating':
       content = <Seating key={cls.id} cls={cls} />;
+      break;
+    case 'broadcast':
+      content = <Broadcast key={cls.id} cls={cls} />;
       break;
     case 'notes':
       content = <Notes cls={cls} />;
