@@ -201,6 +201,7 @@ export const MODULE_LABEL: Record<string, string> = {
   events: '事件',
   parents: '家長聯絡',
   notes: '筆記',
+  'honor-redeem': '換獎勵',
 };
 
 export function recordSummary(e: LedgerEntry): string {
@@ -218,6 +219,8 @@ export function recordSummary(e: LedgerEntry): string {
       return `${d.title}${d.content ? `｜${d.content}` : ''}`;
     case 'parents':
       return `${d.way}・${d.topic}｜${d.content}`;
+    case 'honor-redeem':
+      return `${d.item}（用掉 ${d.cost} 點）`;
     case 'notes':
       return `${d.title || ''}${d.content ? `｜${d.content}` : ''}`;
     default:

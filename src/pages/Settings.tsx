@@ -144,7 +144,7 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
           <OptionList label="學生標籤" hint="「需要關注」會出現在首頁的關注名單" items={opts.tags} onChange={(tags) => saveOpts({ tags })} />
           <OptionList label="作業科目" items={opts.subjects} onChange={(subjects) => saveOpts({ subjects })} />
           <OptionList label="違紀類型" items={opts.violationTypes} onChange={(violationTypes) => saveOpts({ violationTypes })} />
-          <PointReasonEditor items={opts.pointReasons} onChange={(pointReasons) => saveOpts({ pointReasons })} />
+          <p className="text-sm text-muted">加印章、扣分、獎勵項目和全班目標，改到「紀律與違紀 → ⭐ 榮譽集點 → ⚙ 規則設定」設定。</p>
         </div>
         <div className="mt-4 text-right">
           <button

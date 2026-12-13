@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { classOptions, db, type ClassInfo, type LedgerEntry, type Student } from '../db';
-import { DateNav, Empty, StatRow, Tabs } from '../components/ui';
+import { Empty, StatRow, Tabs } from '../components/ui';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
-import { addDays, mondayOf, shortDate, todayStr } from '../lib/date';
-import { celebrate } from '../fx/Celebrate';
+import { mondayOf, shortDate, todayStr } from '../lib/date';
+import { Honor } from './Honor';
 
 export const DISCIPLINE_MODULE = 'discipline';
 
@@ -27,13 +27,13 @@ export function Discipline({ cls }: { cls: ClassInfo }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">紀律與違紀</h1>
-          <p className="page-sub">日常表現用積分快速加減；比較嚴重的事件記到違紀台帳，方便追蹤和跟家長說明。</p>
+          <p className="page-sub">日常表現用榮譽集點加印章、扣分、換獎勵；比較嚴重的事件記到違紀台帳，方便追蹤和跟家長說明。</p>
         </div>
         <Tabs
           value={tab}
           onChange={setTab}
           items={[
-            { v: 'points', label: '紀律積分' },
+            { v: 'points', label: '⭐ 榮譽集點' },
             { v: 'violations', label: '違紀台帳' },
           ]}
         />
@@ -43,225 +43,9 @@ export function Discipline({ cls }: { cls: ClassInfo }) {
           <Empty>先到「班級名單」加入學生</Empty>
         </div>
       ) : tab === 'points' ? (
-        <Points cls={cls} students={students} />
+        <Honor cls={cls} students={students} />
       ) : (
         <Violations cls={cls} students={students} />
-      )}
-    </div>
-  );
-}
-
-// ───────── 積分 ─────────
-
-function Points({ cls, students }: { cls: ClassInfo; students: Student[] }) {
-  const toast = useToast();
-  const reasons = classOptions(cls).pointReasons;
-  const [date, setDate] = useState(todayStr());
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [custom, setCustom] = useState({ label: '', delta: 1 });
-
-  const weekStart = mondayOf(date);
-  const weekPoints =
-    useLiveQuery(
-      () =>
-        db.points
-          .where('[classId+date]')
-          .between([cls.id!, weekStart], [cls.id!, addDays(weekStart, 6)], true, true)
-          .toArray(),
-      [cls.id, weekStart],
-    ) ?? [];
-  const dayPoints = weekPoints.filter((p) => p.date === date).sort((a, b) => b.id! - a.id!);
-  const nameOf = new Map(students.map((s) => [s.id!, s]));
-  const weekTotal = useMemo(() => {
-    const m = new Map<number, number>();
-    for (const p of weekPoints) m.set(p.studentId, (m.get(p.studentId) ?? 0) + p.delta);
-    return m;
-  }, [weekPoints]);
-  const groups = [...new Set(students.map((s) => s.groupNo).filter((g): g is number => !!g))].sort((a, b) => a - b);
-
-  const toggle = (id: number) =>
-    setSelected((s) => {
-      const n = new Set(s);
-      n.has(id) ? n.delete(id) : n.add(id);
-      return n;
-    });
-
-  const apply = async (label: string, delta: number) => {
-    if (!selected.size) return toast('先點選要加減分的學生', 'error');
-    if (!label.trim() || !delta) return;
-    await db.points.bulkAdd([...selected].map((studentId) => ({ classId: cls.id!, studentId, date, delta, reason: label.trim() })));
-    toast(`${selected.size} 人 ${label} ${delta > 0 ? '+' : ''}${delta}`);
-    if (delta > 0) celebrate({ kind: 'stamp', text: '讚', sub: `${label} +${delta}` });
-    setSelected(new Set());
-  };
-
-  const plus = weekPoints.filter((p) => p.delta > 0).reduce((s, p) => s + p.delta, 0);
-  const minus = weekPoints.filter((p) => p.delta < 0).reduce((s, p) => s + p.delta, 0);
-  const ranking = [...students].sort((a, b) => (weekTotal.get(b.id!) ?? 0) - (weekTotal.get(a.id!) ?? 0));
-  const groupTotals = groups.map((g) => ({
-    g,
-    total: students.filter((s) => s.groupNo === g).reduce((sum, s) => sum + (weekTotal.get(s.id!) ?? 0), 0),
-  }));
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <DateNav value={date} onChange={setDate} />
-        <span className="text-sm text-muted">
-          本週（{shortDate(weekStart)} 起）加 <b className="text-emerald-600">+{plus}</b>、扣 <b className="text-danger">{minus}</b>，共 {weekPoints.length} 筆
-        </span>
-      </div>
-
-      <div className="grid grid-cols-3 gap-4">
-        <div className="col-span-2 space-y-4">
-          <div className="card">
-            <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-bold">① 選學生</span>
-              <span className="text-muted">已選 {selected.size} 人</span>
-              <div className="ml-auto flex flex-wrap gap-1.5">
-                <button className="filter-btn" onClick={() => setSelected(new Set(students.map((s) => s.id!)))}>
-                  全班
-                </button>
-                {groups.map((g) => (
-                  <button key={g} className="filter-btn" onClick={() => setSelected(new Set(students.filter((s) => s.groupNo === g).map((s) => s.id!)))}>
-                    第 {g} 組
-                  </button>
-                ))}
-                <button className="filter-btn" onClick={() => setSelected(new Set())}>
-                  清除
-                </button>
-              </div>
-            </div>
-            <div className="grid grid-cols-6 gap-1.5">
-              {students.map((s) => {
-                const on = selected.has(s.id!);
-                const t = weekTotal.get(s.id!) ?? 0;
-                return (
-                  <button
-                    key={s.id}
-                    onClick={() => toggle(s.id!)}
-                    className={`flex items-center justify-between rounded-lg border px-2 py-1.5 text-left text-sm transition ${
-                      on ? 'border-ink bg-ink text-white' : 'border-line hover:border-ink/40'
-                    }`}
-                  >
-                    <span className="truncate">
-                      <span className={`mr-1 text-xs ${on ? 'text-white/60' : 'text-muted'}`}>{s.seatNo}</span>
-                      {s.name}
-                    </span>
-                    {t !== 0 && <span className={`text-xs tabular-nums ${on ? '' : t > 0 ? 'text-emerald-600' : 'text-danger'}`}>{t > 0 ? `+${t}` : t}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="mb-3 text-sm font-bold">② 點原因，馬上記錄</div>
-            <div className="flex flex-wrap gap-1.5">
-              {reasons.map((r) => (
-                <button
-                  key={r.label + r.delta}
-                  onClick={() => apply(r.label, r.delta)}
-                  className={`rounded-full border px-3 py-1 text-sm transition hover:brightness-95 ${
-                    r.delta > 0 ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-red-300 bg-red-50 text-red-700'
-                  }`}
-                >
-                  {r.label} {r.delta > 0 ? `+${r.delta}` : r.delta}
-                </button>
-              ))}
-            </div>
-            <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
-              <input className="input max-w-xs" placeholder="其他原因" value={custom.label} onChange={(e) => setCustom({ ...custom, label: e.target.value })} />
-              <input
-                className="input w-20"
-                type="number"
-                value={custom.delta}
-                onChange={(e) => setCustom({ ...custom, delta: Number(e.target.value) })}
-                aria-label="分數"
-              />
-              <button className="btn" disabled={!custom.label.trim() || !custom.delta} onClick={() => apply(custom.label, custom.delta)}>
-                記錄
-              </button>
-              <span className="text-xs text-muted">常用原因可以到「設定與資料」修改</span>
-            </div>
-          </div>
-
-          <div className="card p-0">
-            <div className="border-b border-line px-5 py-3 text-sm font-bold">{shortDate(date)} 的紀錄</div>
-            {!dayPoints.length ? (
-              <Empty>這天還沒有積分紀錄</Empty>
-            ) : (
-              <ul className="divide-y divide-line/60 text-sm">
-                {dayPoints.map((p) => (
-                  <li key={p.id} className="group flex items-center gap-3 px-5 py-2">
-                    <span className="w-24">{nameOf.get(p.studentId)?.name ?? '（已刪除）'}</span>
-                    <span className="flex-1 text-muted">{p.reason}</span>
-                    <span className={`font-bold tabular-nums ${p.delta > 0 ? 'text-emerald-600' : 'text-danger'}`}>{p.delta > 0 ? `+${p.delta}` : p.delta}</span>
-                    <button className="text-xs text-muted opacity-0 hover:text-danger group-hover:opacity-100" onClick={() => db.points.delete(p.id!)}>
-                      撤銷
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          {groupTotals.length > 0 && (
-            <div className="card">
-              <div className="mb-3 text-sm font-bold">本週小組積分</div>
-              <ul className="space-y-1.5 text-sm">
-                {[...groupTotals]
-                  .sort((a, b) => b.total - a.total)
-                  .map((g, i) => (
-                    <li key={g.g} className="flex items-center justify-between">
-                      <span>
-                        {i === 0 && g.total > 0 ? '🏆 ' : ''}第 {g.g} 組
-                      </span>
-                      <span className="font-bold tabular-nums">{g.total}</span>
-                    </li>
-                  ))}
-              </ul>
-            </div>
-          )}
-          <div className="card">
-            <div className="mb-3 text-sm font-bold">本週個人排行</div>
-            <RankList title="表現最好" list={ranking.slice(0, 5).filter((s) => (weekTotal.get(s.id!) ?? 0) > 0)} totals={weekTotal} />
-            <div className="h-3" />
-            <RankList
-              title="需要提醒"
-              list={[...ranking]
-                .reverse()
-                .slice(0, 5)
-                .filter((s) => (weekTotal.get(s.id!) ?? 0) < 0)}
-              totals={weekTotal}
-            />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function RankList({ title, list, totals }: { title: string; list: Student[]; totals: Map<number, number> }) {
-  return (
-    <div>
-      <div className="mb-1 text-xs text-muted">{title}</div>
-      {!list.length ? (
-        <p className="text-xs text-muted/70">—</p>
-      ) : (
-        <ul className="space-y-1 text-sm">
-          {list.map((s) => {
-            const t = totals.get(s.id!) ?? 0;
-            return (
-              <li key={s.id} className="flex justify-between">
-                <span>{s.name}</span>
-                <span className={`tabular-nums ${t > 0 ? 'text-emerald-600' : 'text-danger'}`}>{t > 0 ? `+${t}` : t}</span>
-              </li>
-            );
-          })}
-        </ul>
       )}
     </div>
   );
