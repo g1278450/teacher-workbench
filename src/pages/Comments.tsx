@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type ClassInfo, type LedgerEntry } from '../db';
-import { draftComment, PHRASES, termKey, useClassFacts, type StudentFacts } from '../lib/facts';
+import { draftComment, PHRASES, TEMPLATES, termKey, useClassFacts, type StudentFacts } from '../lib/facts';
+
+const WHOLE = '__whole'; // 片語庫的「整段範本」分頁
 import { takeFocusStudent } from '../lib/focus';
 import { todayStr } from '../lib/date';
 import { exportRows } from '../lib/excel';
@@ -306,20 +308,63 @@ function Editor({
 
       {/* 片語庫 */}
       <div className="rounded-xl bg-paper p-3">
-        <div className="mb-2 flex flex-wrap gap-1">
+        <div className="mb-2 flex flex-wrap items-center gap-1">
           {Object.keys(PHRASES).map((c) => (
             <button key={c} className="filter-btn" aria-pressed={cat === c} onClick={() => setCat(c)}>
               {c}
             </button>
           ))}
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {PHRASES[cat].map((p) => (
-            <button key={p} onClick={() => insert(p)} className="rounded-lg border border-line bg-card px-2 py-1 text-left text-xs transition hover:border-ink/40">
-              + {p}
+          <span className="mx-1 h-5 w-px bg-line" />
+          <button className="filter-btn" aria-pressed={cat === WHOLE} onClick={() => setCat(WHOLE)}>
+            📄 整段範本
+          </button>
+          {cat !== WHOLE && (
+            <button
+              className="ml-auto rounded-lg border border-line bg-card px-2 py-1 text-xs hover:border-ink/40"
+              title="從這個分類隨機挑一句（不會挑已經用過的）"
+              onClick={() => {
+                const pool = PHRASES[cat].filter((p) => !text.includes(p));
+                if (!pool.length) return toast('這個分類的句子都用過了', 'error');
+                insert(pool[Math.floor(Math.random() * pool.length)]);
+              }}
+            >
+              🎲 隨機一句
             </button>
-          ))}
+          )}
         </div>
+        {cat === WHOLE ? (
+          <div className="space-y-3">
+            <p className="text-xs text-muted">挑一段最像這位學生的，點了會放進上面（原本有內容的話接在後面），再微調就好。</p>
+            {Object.entries(TEMPLATES).map(([type, list]) => (
+              <div key={type}>
+                <div className="mb-1 text-xs font-bold text-muted">{type}</div>
+                <div className="space-y-1.5">
+                  {list.map((p) => (
+                    <button
+                      key={p}
+                      onClick={() => setText((t) => (t.trim() ? t + p : p))}
+                      className="block w-full rounded-lg border border-line bg-card px-3 py-2 text-left text-xs leading-relaxed transition hover:border-ink/40"
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {PHRASES[cat].map((p) => (
+              <button
+                key={p}
+                onClick={() => insert(p)}
+                className={`rounded-lg border px-2 py-1 text-left text-xs transition hover:border-ink/40 ${text.includes(p) ? 'border-emerald-300 bg-emerald-50 text-muted' : 'border-line bg-card'}`}
+              >
+                {text.includes(p) ? '✓' : '+'} {p}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -108,46 +108,8 @@ export function useClassFacts(cls: ClassInfo) {
 
 // ───────── 期末評語：片語庫與自動草稿 ─────────
 
-export const PHRASES: Record<string, string[]> = {
-  學習態度: [
-    '上課專心聆聽，常主動舉手發表意見。',
-    '作業按時繳交，字跡工整，態度認真。',
-    '學習態度積極，遇到不會的地方願意主動發問。',
-    '做事細心，作業很少出錯。',
-    '理解力好，能舉一反三。',
-    '若能更專心聽講，學習效果一定會更好。',
-    '偶爾忘記交作業，要養成每天檢查聯絡簿的習慣。',
-  ],
-  品德生活: [
-    '待人有禮貌，見到師長會主動問好。',
-    '做事負責，交代的工作都能確實完成。',
-    '遵守班級常規，是同學的好榜樣。',
-    '打掃工作認真，教室因為你更乾淨。',
-    '誠實有擔當，做錯事願意勇敢承認。',
-    '如果能控制自己的情緒，和同學相處會更愉快。',
-  ],
-  人際互動: [
-    '熱心助人，常主動幫忙有需要的同學。',
-    '個性開朗，和同學相處融洽，人緣很好。',
-    '能和組員分工合作，是小組裡的好夥伴。',
-    '懂得分享，願意把好東西和大家一起分享。',
-    '個性溫和，願意傾聽別人的想法。',
-  ],
-  才藝特長: [
-    '喜歡閱讀，知識豐富，常和大家分享讀到的故事。',
-    '運動表現出色，充滿活力。',
-    '很有藝術天分，作品常有令人驚喜的創意。',
-    '口語表達流暢，上台發表大方自然。',
-    '對自然科學充滿好奇心，喜歡動手做實驗。',
-  ],
-  期勉鼓勵: [
-    '希望下學期繼續保持，更上一層樓！',
-    '相信只要持續努力，一定會有更好的表現，加油！',
-    '期待你在新的學期裡更有自信，勇敢展現自己。',
-    '保持這份好奇心和熱情，未來一定會很棒！',
-    '寒假也要記得多閱讀、多運動，開學見！',
-  ],
-};
+import { CLOSINGS, PHRASES } from './phrases';
+export { PHRASES, TEMPLATES } from './phrases';
 
 const TAG_LINES: Record<string, string> = {
   熱心助人: '熱心助人，常主動幫忙有需要的同學。',
@@ -158,7 +120,6 @@ const TAG_LINES: Record<string, string> = {
   需要鼓勵: '只要多一點自信，你會發現自己其實很棒。',
 };
 
-const CLOSINGS = PHRASES.期勉鼓勵;
 
 /** 依資料拼出一段評語草稿（老師再自己改） */
 export function draftComment(f: StudentFacts, events: LedgerEntry[]): string {
@@ -187,7 +148,17 @@ export function draftComment(f: StudentFacts, events: LedgerEntry[]): string {
 
   if (f.attendance.rolledDays >= 5 && f.attendance.absentDays === 0) out.push('全勤出席，作息規律。');
 
-  if (out.length < 2) out.push('上課認真，能遵守班級常規。');
+  // 資料不多時，從片語庫補幾句（依座號挑，同一班的學生比較不會一模一樣）
+  const n = s.seatNo ?? 0;
+  for (const [cat, k] of [
+    ['學習態度', 3],
+    ['品德禮貌', 5],
+    ['生活常規', 7],
+  ] as const) {
+    if (out.length >= 3) break;
+    const pool = PHRASES[cat].filter((p) => !out.includes(p));
+    if (pool.length) out.push(pool[(n * k) % pool.length]);
+  }
   out.push(CLOSINGS[(s.seatNo ?? 0) % CLOSINGS.length]);
   return out.join('');
 }
