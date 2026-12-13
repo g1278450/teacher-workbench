@@ -4,6 +4,7 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo } from 'r
 import { usePref } from '../lib/prefs';
 import { Snowfall, WarmGlow } from './Snow';
 import { CelebrateLayer } from './Celebrate';
+import { PirateLayer } from './Pirate';
 import { ClickBurstLayer } from './ClickBurst';
 import { SantaLayer } from './Santa';
 import { zodiacOf, type Zodiac } from '../lib/zodiac';
@@ -79,6 +80,7 @@ export function FxProvider({ children }: { children: ReactNode }) {
         <div className="relative z-10">{children}</div>
         {motion && <ClickBurstLayer />}
         {motion && <CelebrateLayer />}
+        <PirateLayer motionOn={motion} />
       </MotionConfig>
     </Ctx.Provider>
   );

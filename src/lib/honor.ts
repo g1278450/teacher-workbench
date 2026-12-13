@@ -1,13 +1,15 @@
-// 班級榮譽集點（v0.8.0）
+// 班級榮譽集點（v0.8.0；v0.9.0 改成「整體分數」算法＋倒扣）
 //
 // 規則：
-// - 加 1 分＝蓋 1 個印章；集滿 5 個印章自動清空、換成 1 點（可兌換點數）
-// - 扣分只扣印章，最低扣到 0，已經換到的點數不會被扣
-// - 點數可以換獎勵（老師自訂項目和需要幾點）
+// - 每位學生只有一個「分數餘額」：加分加上去、扣分扣下來、換獎勵每 1 點扣 5 分
+// - 1 顆星（可兌換點數）＝5 個印章：餘額 13 分＝⭐2＋印章 3
+// - 扣分時沒有印章就拆一顆星（⭐2 印章 0 扣 1 分 → ⭐1 印章 4）
+// - 星星和印章都扣光還要扣，就變成「欠印章」（倒扣），之後加分先補欠的
+// - 點數可以換獎勵（老師自訂項目和需要幾點），欠印章的人不能換
 // - 全班另有一個團體目標（例：海盜公園活動半節課，6 點），老師手動加減
 //
 // 分數本身還是存在 db.points（跟以前的紀律積分同一張表，首頁、週報、學生檔案照用），
-// 印章和點數是把每位學生的分數「照時間順序重播」算出來的，所以補記、刪除、復原都會自動重算。
+// 換獎勵存在通用台帳 honor-redeem，兩邊加起來就是餘額，所以補記、刪除、復原都會自動重算。
 import { db, type ClassInfo, type LedgerEntry, type Point } from '../db';
 
 export const HONOR_MODULE = 'honor'; // 這個班的集點設定（一個班一筆）
@@ -78,35 +80,27 @@ export async function saveHonor(cls: ClassInfo, entryId: number | undefined, cfg
 }
 
 export interface StudentHonor {
+  balance: number; // 分數餘額（可能是負的）
+  points: number; // 可兌換點數（星星）
   stamps: number; // 目前印章（0–4）
-  earned: number; // 累計換到的點數
-  spent: number; // 已經拿去換獎勵的點數
-  points: number; // 可兌換點數＝earned − spent
+  debt: number; // 欠幾個印章（倒扣）
 }
 
-/** 照時間順序重播分數，算出每位學生的印章和點數 */
+export function honorOf(balance: number): StudentHonor {
+  if (balance < 0) return { balance, points: 0, stamps: 0, debt: -balance };
+  return { balance, points: Math.floor(balance / STAMPS_PER_POINT), stamps: balance % STAMPS_PER_POINT, debt: 0 };
+}
+
+/** 每位學生的星星、印章、欠印章 */
 export function computeHonor(points: Point[], redeems: LedgerEntry[]): Map<number, StudentHonor> {
-  const m = new Map<number, StudentHonor>();
-  const get = (sid: number) => {
-    let h = m.get(sid);
-    if (!h) m.set(sid, (h = { stamps: 0, earned: 0, spent: 0, points: 0 }));
-    return h;
-  };
-  const sorted = [...points].sort((a, b) => a.date.localeCompare(b.date) || a.id! - b.id!);
-  for (const p of sorted) {
-    const h = get(p.studentId);
-    if (p.delta > 0) {
-      h.stamps += p.delta;
-      h.earned += Math.floor(h.stamps / STAMPS_PER_POINT);
-      h.stamps %= STAMPS_PER_POINT;
-    } else h.stamps = Math.max(0, h.stamps + p.delta); // 扣分只扣印章，最低 0
-  }
-  for (const r of redeems) if (r.studentId) get(r.studentId).spent += Number(r.data.cost) || 0;
-  for (const h of m.values()) h.points = h.earned - h.spent;
-  return m;
+  const bal = new Map<number, number>();
+  const add = (sid: number, n: number) => bal.set(sid, (bal.get(sid) ?? 0) + n);
+  for (const p of points) add(p.studentId, p.delta);
+  for (const r of redeems) if (r.studentId) add(r.studentId, -(Number(r.data.cost) || 0) * STAMPS_PER_POINT);
+  return new Map([...bal].map(([sid, b]) => [sid, honorOf(b)]));
 }
 
-export const EMPTY_HONOR: StudentHonor = { stamps: 0, earned: 0, spent: 0, points: 0 };
+export const EMPTY_HONOR: StudentHonor = honorOf(0);
 
 // 這台電腦的音效開關
 const SOUND_KEY = 'twb-honor-sound';
@@ -118,3 +112,20 @@ export const setHonorSound = (on: boolean) => {
     /* 私密模式忽略 */
   }
 };
+
+// 這台電腦選的加分／扣分音效（v0.9.0）
+const SOUND_PICK_KEY = 'twb-honor-sounds';
+export function soundPick(): { plus: string; minus: string } {
+  try {
+    return { plus: 'ding', minus: 'buzz', ...JSON.parse(localStorage.getItem(SOUND_PICK_KEY) || '{}') };
+  } catch {
+    return { plus: 'ding', minus: 'buzz' };
+  }
+}
+export function setSoundPick(p: { plus: string; minus: string }) {
+  try {
+    localStorage.setItem(SOUND_PICK_KEY, JSON.stringify(p));
+  } catch {
+    /* 私密模式忽略 */
+  }
+}

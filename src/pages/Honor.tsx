@@ -8,7 +8,8 @@ import { useToast } from '../components/Toast';
 import { shortDate, todayStr } from '../lib/date';
 import { exportRows } from '../lib/excel';
 import { celebrate } from '../fx/Celebrate';
-import { sfx } from '../lib/sfx';
+import { MINUS_SOUNDS, PLUS_SOUNDS, sfx, type MinusSound, type PlusSound } from '../lib/sfx';
+import { pirateParty } from '../fx/Pirate';
 import {
   computeHonor,
   EMPTY_HONOR,
@@ -18,6 +19,8 @@ import {
   REDEEM_MODULE,
   saveHonor,
   setHonorSound,
+  setSoundPick,
+  soundPick,
   STAMPS_PER_POINT,
   type HonorConfig,
   type HonorItem,
@@ -40,9 +43,10 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [tab, setTab] = useState<PanelTab>('stamp');
   const [sound, setSound] = useState(honorSoundOn);
+  const [pick, setPick] = useState(soundPick);
   const [undo, setUndo] = useState<Undo[]>([]);
   const [glow, setGlow] = useState<Set<number>>(new Set());
-  const [modal, setModal] = useState<null | 'records' | 'rules'>(null);
+  const [modal, setModal] = useState<null | 'records' | 'rules' | 'sound'>(null);
   const [custom, setCustom] = useState({ label: '', n: 1 });
   const glowTimer = useRef<number>();
   useEffect(() => () => clearTimeout(glowTimer.current), []);
@@ -52,7 +56,12 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
   const cfg = honor.cfg;
   const hOf = (sid: number): StudentHonor => hmap.get(sid) ?? EMPTY_HONOR;
   const groups = [...new Set(students.map((s) => s.groupNo).filter((g): g is number => !!g))].sort((a, b) => a - b);
-  const play = (fx: keyof typeof sfx) => sound && sfx[fx]();
+  const play = (fx: keyof typeof sfx | 'plus' | 'minus') => {
+    if (!sound) return;
+    if (fx === 'plus') (PLUS_SOUNDS[pick.plus as PlusSound] ?? PLUS_SOUNDS.ding).play();
+    else if (fx === 'minus') (MINUS_SOUNDS[pick.minus as MinusSound] ?? MINUS_SOUNDS.buzz).play();
+    else sfx[fx]();
+  };
   const pushUndo = (u: Undo) => setUndo((xs) => [...xs.slice(-19), u]);
   const sel = students.filter((s) => selected.has(s.id!)); // 照座號
 
@@ -70,7 +79,9 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
     const rows: Point[] = sel.map((s) => ({ classId: cls.id!, studentId: s.id!, date, delta, reason: label.trim() }));
     const ids = (await db.points.bulkAdd(rows, { allKeys: true })) as number[];
     const after = computeHonor([...points, ...rows.map((r, i) => ({ ...r, id: ids[i] }))], redeems);
-    const ups = sel.filter((s) => (after.get(s.id!)?.earned ?? 0) > hOf(s.id!).earned);
+    const ups = delta > 0 ? sel.filter((s) => (after.get(s.id!)?.points ?? 0) > hOf(s.id!).points) : [];
+    const broke = delta < 0 ? sel.filter((s) => (after.get(s.id!)?.points ?? 0) < hOf(s.id!).points) : []; // 拆了星星
+    const owe = delta < 0 ? sel.filter((s) => (after.get(s.id!)?.debt ?? 0) > 0) : []; // 變成欠印章
     const who = sel.length > 3 ? `${sel.length} 人` : sel.map((s) => s.name).join('、');
     pushUndo({ kind: 'points', ids, text: `${who} ${label} ${delta > 0 ? '+' : ''}${delta}` });
     setSelected(new Set());
@@ -84,7 +95,11 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
       play('plus');
       celebrate({ kind: 'stamp', text: '讚', sub: `${label} +${delta}` });
     } else play('minus');
-    toast(`${who}：${label} ${delta > 0 ? '+' : ''}${delta}`);
+    const notes = [
+      broke.length ? `${broke.map((s) => s.name).join('、')} 印章不夠，拆了 1 顆星` : '',
+      owe.length ? `${owe.map((s) => s.name).join('、')} 現在欠印章` : '',
+    ].filter(Boolean);
+    toast(`${who}：${label} ${delta > 0 ? '+' : ''}${delta}${notes.length ? `（${notes.join('；')}）` : ''}`);
   };
 
   /** 用點數換獎勵：點數夠的人才換 */
@@ -114,8 +129,8 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
     pushUndo({ kind: 'class', prev: { classPoints: cfg.classPoints, unlocks: cfg.unlocks }, text: `全班 ${cfg.classPoints} → ${next} 點` });
     await saveCfg({ classPoints: next });
     if (next === cfg.goalTarget) {
-      play('fanfare');
-      celebrate({ kind: 'burst', text: '全班目標達成！', sub: `可以安排「${cfg.goalName}」了 🎉` });
+      if (sound) sfx.cannon();
+      pirateParty(cfg.goalName, sound ? sfx.fanfare : undefined);
     } else if (next > cfg.classPoints) play('plus');
   };
   const unlock = async () => {
@@ -183,6 +198,9 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
           >
             {sound ? '🔊' : '🔇'}
           </button>
+          <button className="btn" title="選加分／扣分的聲音" onClick={() => setModal('sound')}>
+            🎵 音效
+          </button>
           <button className="btn" disabled={!undo.length} title={undo.length ? `復原：${undo[undo.length - 1].text}` : '沒有可以復原的動作'} onClick={doUndo}>
             ↶ 復原
           </button>
@@ -224,7 +242,7 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
             ))}
           </div>
           <p className="text-xs text-muted">
-            加 1 分＝蓋 1 個印章，集滿 {STAMPS_PER_POINT} 個自動換成 1 點 ⭐；扣分只扣印章（最低 0），已經換到的點數不會被扣。
+            加 1 分＝蓋 1 個印章，集滿 {STAMPS_PER_POINT} 個自動換成 1 點 ⭐。扣分先扣印章，不夠就拆星星，都沒有了就變成「欠印章」（倒扣）。欠印章的學生不能換獎勵。
           </p>
         </div>
 
@@ -264,7 +282,7 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
 
           {tab === 'deduct' && (
             <div className="space-y-1.5">
-              <p className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">扣分只扣印章，最低扣到 0，已經換到的點數不會被扣。</p>
+              <p className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">先扣印章；印章不夠就拆 1 顆星（⭐−1、印章變 4 個）；星星也沒有了就變成「欠印章」，之後加分會先補欠的。</p>
               {cfg.deducts.map((i) => (
                 <ItemButton key={i.id} item={i} onClick={() => give(i.label, -Math.abs(i.delta))} />
               ))}
@@ -328,6 +346,39 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
 
       {modal === 'records' && <RecordsModal cls={cls} students={students} points={points} redeems={redeems} onClose={() => setModal(null)} />}
       {modal === 'rules' && <RulesModal cfg={cfg} onSave={saveCfg} onClose={() => setModal(null)} />}
+      {modal === 'sound' && (
+        <Modal title="選音效" onClose={() => setModal(null)} footer={<button className="btn-primary" onClick={() => setModal(null)}>完成</button>}>
+          <p className="mb-3 text-xs text-muted">點一下就會試聽並選用。這個設定只存在這台電腦。</p>
+          {(
+            [
+              ['plus', '加印章時', PLUS_SOUNDS],
+              ['minus', '扣分時', MINUS_SOUNDS],
+            ] as const
+          ).map(([k, title, list]) => (
+            <div key={k} className="mb-4">
+              <div className="label">{title}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {Object.entries(list).map(([id, s]) => (
+                  <button
+                    key={id}
+                    className="filter-btn"
+                    aria-pressed={pick[k] === id}
+                    onClick={() => {
+                      const next = { ...pick, [k]: id };
+                      setPick(next);
+                      setSoundPick(next);
+                      s.play();
+                    }}
+                  >
+                    ▶ {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          {!sound && <p className="text-xs text-amber-700">目前音效是關著的（🔇），要聽到聲音請先打開。</p>}
+        </Modal>
+      )}
     </div>
   );
 }
@@ -352,10 +403,11 @@ function StudentCard({ s, h, on, glow, onClick }: { s: Student; h: StudentHonor;
       </div>
       <div className="mt-2 flex items-center justify-between text-[11px] text-muted">
         <span>印章</span>
-        <span className="tabular-nums">
-          {h.stamps} / {STAMPS_PER_POINT}
-        </span>
+        <span className={`tabular-nums ${h.debt ? 'font-bold text-danger' : ''}`}>{h.debt ? `欠 ${h.debt} 個` : `${h.stamps} / ${STAMPS_PER_POINT}`}</span>
       </div>
+      {h.debt > 0 ? (
+        <div className="mt-1 flex h-6 items-center justify-center rounded-full bg-red-50 text-xs font-bold text-danger">⚠ 欠 {h.debt} 個印章，加分會先補回來</div>
+      ) : (
       <div className="mt-1 flex justify-between">
         {Array.from({ length: STAMPS_PER_POINT }, (_, i) =>
           i < h.stamps ? (
@@ -373,6 +425,7 @@ function StudentCard({ s, h, on, glow, onClick }: { s: Student; h: StudentHonor;
           ),
         )}
       </div>
+      )}
     </button>
   );
 }
@@ -552,6 +605,15 @@ function RulesModal({ cfg, onSave, onClose }: { cfg: HonorConfig; onSave: (p: Pa
           <label className="label">要集幾點</label>
           <input className={small} type="number" min={1} value={d.goalTarget} onChange={(e) => setD({ ...d, goalTarget: Number(e.target.value) })} />
         </div>
+        <button
+          className="col-span-2 justify-self-start text-xs text-muted underline-offset-2 hover:underline"
+          onClick={() => {
+            if (honorSoundOn()) sfx.cannon();
+            pirateParty(d.goalName || '全班目標', honorSoundOn() ? sfx.fanfare : undefined);
+          }}
+        >
+          ▶ 預覽達成時的海盜動畫
+        </button>
       </div>
 
       <div className="seg mb-3" role="tablist">
