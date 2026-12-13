@@ -27,6 +27,7 @@ import { Seating } from './pages/Seating';
 import { Notes } from './pages/Notes';
 import { Broadcast } from './pages/Broadcast';
 import { Daily } from './pages/Daily';
+import { Assistant } from './pages/Assistant';
 import { GateMessage, LoginPage } from './components/Cloud';
 import { useCloud } from './lib/sync';
 
@@ -129,6 +130,9 @@ export default function App() {
       break;
     case 'broadcast':
       content = <Broadcast key={cls.id} cls={cls} />;
+      break;
+    case 'assistant':
+      content = <Assistant key={cls.id} cls={cls} />;
       break;
     case 'daily':
       content = <Daily key={cls.id} cls={cls} />;
