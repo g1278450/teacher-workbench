@@ -10,6 +10,7 @@ import { useDashboard } from '../lib/dashboard';
 import { Icon } from '../components/Icon';
 import { BackupReminder } from '../components/BackupReminder';
 import type { PageKey } from '../nav';
+import { DailyHomeCard } from './Daily';
 
 const QUICK: { label: string; icon: string; go: PageKey }[] = [
   { label: '點名', icon: 'leave', go: 'attendance' },
@@ -142,6 +143,8 @@ export function Today({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: Pag
               </button>
             ))}
           </div>
+
+          <DailyHomeCard cls={cls} onOpen={() => onNavigate('daily')} />
 
           {/* 今天的課 */}
           <div className="card">

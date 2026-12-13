@@ -1,0 +1,42 @@
+// 英文每日一句：title＝英文；body＝中文意思；extra＝小提醒（用法、單字）
+import type { DailyItem } from './types';
+
+const E = (title: string, body: string, extra?: string): DailyItem => ({ title, body, extra });
+
+export const ENGLISH: DailyItem[] = [
+  E('Good morning!', '早安！', 'morning 早上；afternoon 下午；evening 晚上。'),
+  E('How are you today?', '你今天好嗎？', '可以回答：I\'m fine, thank you. 我很好，謝謝。'),
+  E('Nice to meet you.', '很高興認識你。', '對方可以回答：Nice to meet you, too.'),
+  E('Thank you very much.', '非常謝謝你。', '別人跟你道謝，可以說：You\'re welcome. 不客氣。'),
+  E('Excuse me.', '不好意思／借過一下。', '想問問題或請別人讓路時都可以用。'),
+  E('I\'m sorry.', '對不起。', '別人跟你道歉，可以說：That\'s OK. 沒關係。'),
+  E('May I go to the restroom?', '我可以去上廁所嗎？', 'May I…? 是很有禮貌的請求說法。'),
+  E('Can you help me, please?', '可以請你幫我嗎？', 'please 讓句子更有禮貌。'),
+  E('Let\'s go!', '我們走吧！', 'Let\'s = Let us，用來邀請大家一起做某件事。'),
+  E('Practice makes perfect.', '熟能生巧。', 'practice 練習；perfect 完美的。'),
+  E('Never give up!', '永不放棄！', 'give up 放棄。'),
+  E('You can do it!', '你做得到！', '幫同學加油時可以說這句。'),
+  E('Well done!', '做得好！', '也可以說 Good job! 或 Great work!'),
+  E('I have a question.', '我有一個問題。', 'question 問題；answer 答案。'),
+  E('What time is it?', '現在幾點？', '回答：It\'s ten o\'clock. 現在十點。'),
+  E('What day is it today?', '今天星期幾？', 'Monday 星期一、Tuesday 星期二、Wednesday 星期三。'),
+  E('It\'s sunny today.', '今天是晴天。', 'rainy 下雨的；cloudy 多雲的；windy 颳風的。'),
+  E('I\'m hungry.', '我肚子餓了。', 'thirsty 口渴的；full 吃飽的。'),
+  E('Let\'s be friends.', '我們來當朋友吧。', 'friend 朋友；best friend 最好的朋友。'),
+  E('Please be quiet.', '請安靜。', 'quiet 安靜的；loud 大聲的。'),
+  E('Line up, please.', '請排隊。', 'line 線、隊伍。'),
+  E('Wash your hands.', '洗手。', '飯前便後要洗手喔！'),
+  E('Don\'t be late.', '不要遲到。', 'late 晚的、遲到的；early 早的。'),
+  E('Happy birthday to you!', '祝你生日快樂！', 'birthday 生日；party 派對。'),
+  E('I love reading books.', '我喜歡讀書。', 'reading 閱讀；book 書。'),
+  E('An apple a day keeps the doctor away.', '一天一蘋果，醫生遠離我。', '英文諺語，意思是多吃蔬果身體好。'),
+  E('Time flies.', '時光飛逝。', 'fly 飛；flies 是 fly 的第三人稱單數。'),
+  E('Better late than never.', '遲做總比不做好。', '晚一點開始也沒關係，重要的是去做。'),
+  E('Where is the library?', '圖書館在哪裡？', 'library 圖書館；classroom 教室；playground 操場。'),
+  E('I can swim.', '我會游泳。', 'can 會、能夠。I can\'t … 我不會……'),
+  E('See you tomorrow!', '明天見！', '也可以說 See you later! 待會見。'),
+  E('Have a nice weekend!', '週末愉快！', 'weekend 週末。'),
+  E('Teamwork makes the dream work.', '團隊合作讓夢想成真。', 'teamwork 團隊合作；dream 夢想。'),
+  E('Knowledge is power.', '知識就是力量。', '英國哲學家培根的名言。'),
+  E('Every day is a new day.', '每一天都是新的開始。', 'every 每一個；new 新的。'),
+];
