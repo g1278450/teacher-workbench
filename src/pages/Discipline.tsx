@@ -26,7 +26,7 @@ export function Discipline({ cls }: { cls: ClassInfo }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="page-title">紀律與違紀</h1>
+          <h1 className="page-title">榮譽榜</h1>
           <p className="page-sub">日常表現用榮譽集點加印章、扣分、換獎勵；比較嚴重的事件記到違紀台帳，方便追蹤和跟家長說明。</p>
         </div>
         <Tabs
