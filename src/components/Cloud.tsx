@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { Modal } from './Modal';
 import { useToast } from './Toast';
-import { sendCode, setPassword, signInPassword, verifyCode } from '../lib/cloud';
+import { forgetAccount, knownAccounts, sendCode, setPassword, signInPassword, verifyCode } from '../lib/cloud';
 import { logout, resolveUseCloud, resolveUseLocal, syncNow, useCloud, type SideSummary } from '../lib/sync';
 import { exportBackup } from '../lib/backup';
 
@@ -73,9 +73,11 @@ export function GateMessage({ text, retry }: { text: string; retry?: boolean }) 
  */
 export function LoginPage({ onHold }: { onHold: (hold: boolean) => void }) {
   const toast = useToast();
-  const [mode, setMode] = useState<'password' | 'code'>('code');
+  // v0.7.1：預設用密碼登入；第一次使用、忘記密碼才改用驗證碼
+  const [mode, setMode] = useState<'password' | 'code'>('password');
   const [step, setStep] = useState<'form' | 'code' | 'setpw'>('form');
-  const [email, setEmail] = useState('');
+  const [accounts, setAccounts] = useState(knownAccounts);
+  const [email, setEmail] = useState(() => knownAccounts()[0] ?? '');
   const [pw, setPw] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -101,29 +103,52 @@ export function LoginPage({ onHold }: { onHold: (hold: boolean) => void }) {
     onHold(true); // 要在登入「之前」先說好，不然一登入 App 就會把這頁換掉
     run(() => verifyCode(email, code), () => setStep('setpw'), () => onHold(false));
   };
+  const sendMail = () => run(() => sendCode(email), () => setStep('code'));
+  const loginPw = () => run(() => signInPassword(email, pw), loggedIn);
 
   return (
     <GateShell>
       {step === 'form' && (
         <>
           <p className="mb-4 text-sm text-muted">登入後，班級資料會存在你的雲端帳號，換電腦、換瀏覽器登入都拿得到。</p>
-          <div className="seg mb-4" role="tablist">
-            <button aria-pressed={mode === 'code'} onClick={() => setMode('code')}>
-              用 Email 驗證碼
-            </button>
-            <button aria-pressed={mode === 'password'} onClick={() => setMode('password')}>
-              用密碼
-            </button>
-          </div>
+          {mode === 'code' && <h2 className="mb-3 font-bold">用 Email 驗證碼登入</h2>}
+
+          {accounts.length > 0 && (
+            <div className="mb-3">
+              <div className="mb-1.5 text-xs text-muted">這台電腦登入過的帳號</div>
+              <div className="flex flex-wrap gap-1.5">
+                {accounts.map((a) => (
+                  <span key={a} className={`flex items-center rounded-full border text-sm ${a === email.trim().toLowerCase() ? 'border-ink bg-ink text-white' : 'border-line bg-card'}`}>
+                    <button className="py-1 pl-3 pr-1" onClick={() => setEmail(a)}>
+                      {a}
+                    </button>
+                    <button
+                      className="px-2 py-1 opacity-60 hover:opacity-100"
+                      title="從這台電腦的清單移除（學校公用電腦用）"
+                      aria-label={`移除 ${a}`}
+                      onClick={() => {
+                        forgetAccount(a);
+                        setAccounts(knownAccounts());
+                        if (email.trim().toLowerCase() === a) setEmail('');
+                      }}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           <label className="label">Email</label>
           <input
             className="input"
             type="email"
-            autoFocus
+            autoFocus={!email}
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && mode === 'code' && email.trim() && run(() => sendCode(email), () => setStep('code'))}
+            onKeyDown={(e) => e.key === 'Enter' && mode === 'code' && email.trim() && sendMail()}
             placeholder="you@example.com"
           />
           {mode === 'password' && (
@@ -132,26 +157,34 @@ export function LoginPage({ onHold }: { onHold: (hold: boolean) => void }) {
               <input
                 className="input"
                 type="password"
+                autoFocus={!!email}
                 autoComplete="current-password"
                 value={pw}
                 onChange={(e) => setPw(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && run(() => signInPassword(email, pw), loggedIn)}
+                onKeyDown={(e) => e.key === 'Enter' && loginPw()}
               />
             </>
           )}
-          <p className="mt-3 text-xs text-muted">
-            {mode === 'code'
-              ? '第一次使用、或忘記密碼，都用驗證碼登入：我們會寄一封有 6 位數字的信給你，沒有帳號會自動建立。'
-              : '還沒設過密碼的話，請先用驗證碼登入，登入後可以設定密碼。'}
-          </p>
+          {mode === 'code' && (
+            <p className="mt-3 text-xs text-muted">我們會寄一封有 6 位數字的信給你，沒有帳號會自動建立。登入後可以設定密碼，下次就不用收信。</p>
+          )}
           {err && <p className="mt-3 text-sm text-danger">{err}</p>}
-          <div className="mt-5 flex justify-end">
+          <div className="mt-5 flex items-center justify-between gap-3">
+            {mode === 'password' ? (
+              <button className="text-left text-sm text-muted underline-offset-2 hover:text-ink hover:underline" onClick={() => { setMode('code'); setErr(''); }}>
+                第一次使用或忘記密碼？用 Email 驗證碼登入
+              </button>
+            ) : (
+              <button className="text-sm text-muted underline-offset-2 hover:text-ink hover:underline" onClick={() => { setMode('password'); setErr(''); }}>
+                ← 用密碼登入
+              </button>
+            )}
             {mode === 'code' ? (
-              <button className="btn-primary" disabled={busy || !email.trim()} onClick={() => run(() => sendCode(email), () => setStep('code'))}>
+              <button className="btn-primary shrink-0" disabled={busy || !email.trim()} onClick={sendMail}>
                 {busy ? '寄送中…' : '寄驗證碼'}
               </button>
             ) : (
-              <button className="btn-primary" disabled={busy || !email.trim() || !pw} onClick={() => run(() => signInPassword(email, pw), loggedIn)}>
+              <button className="btn-primary shrink-0" disabled={busy || !email.trim() || !pw} onClick={loginPw}>
                 {busy ? '登入中…' : '登入'}
               </button>
             )}

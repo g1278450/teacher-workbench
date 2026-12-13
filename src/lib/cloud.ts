@@ -67,6 +67,31 @@ export async function initAuth() {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// ───── 這台電腦登入過的帳號（v0.7.1，只記 Email，不記密碼） ─────
+const ACCOUNTS_KEY = 'twb-accounts';
+export function knownAccounts(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+function saveAccounts(list: string[]) {
+  try {
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list.slice(0, 8)));
+  } catch {
+    /* 私密模式忽略 */
+  }
+}
+function rememberAccount(email: string) {
+  const e = email.trim().toLowerCase();
+  saveAccounts([e, ...knownAccounts().filter((x) => x !== e)]); // 最近用的排最前面
+}
+export function forgetAccount(email: string) {
+  saveAccounts(knownAccounts().filter((x) => x !== email));
+}
+
 // Supabase 的英文錯誤翻成看得懂的話
 function mailErr(m: string) {
   const sec = m.match(/after (\d+) seconds?/i);
@@ -92,6 +117,7 @@ export async function verifyCode(email: string, code: string): Promise<Result> {
   if (c.length < 6 || c.length > 10) return { ok: false, reason: '驗證碼是信裡的那串數字' };
   const { error } = await sb.auth.verifyOtp({ email: e, token: c, type: 'email' });
   if (error) return { ok: false, reason: /expired|invalid/i.test(error.message) ? '驗證碼不對或已經過期，請重寄一封' : '登入失敗：' + error.message };
+  rememberAccount(e);
   return { ok: true };
 }
 
@@ -103,6 +129,7 @@ export async function signInPassword(email: string, pw: string): Promise<Result>
   const { error } = await sb.auth.signInWithPassword({ email: e, password: pw });
   if (error)
     return { ok: false, reason: /invalid login/i.test(error.message) ? 'Email 或密碼不對（還沒設過密碼、或忘記密碼，請改用驗證碼登入）' : '登入失敗：' + error.message };
+  rememberAccount(e);
   return { ok: true };
 }
 

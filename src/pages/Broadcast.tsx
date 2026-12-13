@@ -28,7 +28,7 @@ import {
 
 interface Calling {
   key: number;
-  student?: Student;
+  students: Student[]; // 空的＝只播口令（對全班）
   command: BroadcastCommand;
 }
 
@@ -41,6 +41,8 @@ export function Broadcast({ cls }: { cls: ClassInfo }) {
   const [last, setLast] = useState<Omit<Calling, 'key'> | null>(null);
   const [editing, setEditing] = useState(false);
   const [modal, setModal] = useState<null | 'voice' | 'readings'>(null);
+  const [multi, setMulti] = useState(false); // 多選：先勾好幾位，再一起廣播（v0.7.1）
+  const [picked, setPicked] = useState<number[]>([]);
   const hideTimer = useRef<number>();
 
   useEffect(() => {
@@ -56,13 +58,18 @@ export function Broadcast({ cls }: { cls: ClassInfo }) {
   const data = bc.data;
   const save = (next: BroadcastData) => saveBroadcast(cls, bc.id, next);
   const command = data.commands.find((c) => c.id === cmdId) ?? data.commands[0];
+  const shownName = (s: Student) => (prefs.callMode === 'name' ? spokenNames(s.name, data, s.id).givenShown : s.name);
+
   const play = async (c: Omit<Calling, 'key'>) => {
     clearTimeout(hideTimer.current);
     const key = Date.now();
     setCalling({ ...c, key });
     setLast(c);
-    const sp = c.student ? spokenNames(c.student.name, data, c.student.id) : undefined;
-    const finished = await announce({ seatNo: c.student?.seatNo, name: sp?.full, given: sp?.given, command: c.command }, prefs);
+    const people = c.students.map((s) => {
+      const sp = spokenNames(s.name, data, s.id);
+      return { seatNo: s.seatNo, name: sp.full, given: sp.given };
+    });
+    const finished = await announce({ people, command: c.command }, prefs);
     if (finished) hideTimer.current = window.setTimeout(() => setCalling((cur) => (cur?.key === key ? null : cur)), 1500);
   };
   function stop() {
@@ -70,13 +77,20 @@ export function Broadcast({ cls }: { cls: ClassInfo }) {
     clearTimeout(hideTimer.current);
     setCalling(null);
   }
+  const togglePick = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const pickedStudents = students.filter((s) => picked.includes(s.id!)); // 照座號念
+  const playPicked = () => {
+    if (!pickedStudents.length) return;
+    void play({ students: pickedStudents, command });
+    setPicked([]);
+  };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">廣播點名</h1>
-          <p className="mt-1 text-sm text-muted">先選口令，再點學生的名字，電腦會「叮咚」一聲後叫名字、說口令。按 Esc 可以停止。</p>
+          <p className="mt-1 text-sm text-muted">先選口令，再點學生的名字，電腦會「叮咚」一聲後叫名字、說口令。要一次叫好幾位，打開「多選」。按 Esc 可以停止。</p>
         </div>
         <div className="flex gap-2">
           <button className="btn" disabled={!last} onClick={() => last && play(last)}>
@@ -113,7 +127,11 @@ export function Broadcast({ cls }: { cls: ClassInfo }) {
               </button>
             ))}
             {command.id !== NAME_ONLY && (
-              <button className="rounded-full border border-dashed border-line px-4 py-2 text-base text-muted hover:text-ink" onClick={() => play({ command })} title="不叫名字，直接對全班說">
+              <button
+                className="rounded-full border border-dashed border-line px-4 py-2 text-base text-muted hover:text-ink"
+                onClick={() => play({ students: [], command })}
+                title="不叫名字，直接對全班說"
+              >
                 📢 只播口令
               </button>
             )}
@@ -123,9 +141,22 @@ export function Broadcast({ cls }: { cls: ClassInfo }) {
 
       <section className="card">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-bold">
-            全班名單 <span className="text-sm font-normal text-muted">點名字就廣播</span>
-          </h2>
+          <div className="flex items-center gap-3">
+            <h2 className="font-bold">
+              全班名單 <span className="text-sm font-normal text-muted">{multi ? '點名字勾選，選好按「廣播」' : '點名字就廣播'}</span>
+            </h2>
+            <label className="flex cursor-pointer items-center gap-1.5 text-sm">
+              <input
+                type="checkbox"
+                checked={multi}
+                onChange={(e) => {
+                  setMulti(e.target.checked);
+                  setPicked([]);
+                }}
+              />
+              多選
+            </label>
+          </div>
           <div className="flex items-center gap-2 text-sm">
             <span className="text-muted">叫法</span>
             <div className="seg" role="group" aria-label="叫法">
@@ -137,17 +168,38 @@ export function Broadcast({ cls }: { cls: ClassInfo }) {
             </div>
           </div>
         </div>
+
+        {multi && (
+          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-paper px-3 py-2 text-sm">
+            <span>
+              已選 <b>{pickedStudents.length}</b> 位
+              {pickedStudents.length > 0 && <span className="ml-1 text-muted">：{pickedStudents.map(shownName).join('、')}</span>}
+            </span>
+            <span className="flex-1" />
+            <button className="text-xs text-muted underline-offset-2 hover:underline" disabled={!picked.length} onClick={() => setPicked([])}>
+              取消選取
+            </button>
+            <button className="btn-primary py-1.5" disabled={!pickedStudents.length} onClick={playPicked}>
+              📢 廣播{command.id !== NAME_ONLY ? `「${command.text}」` : ''}
+            </button>
+          </div>
+        )}
+
         {students.length ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2">
             {students.map((s) => {
-              const active = calling?.student?.id === s.id;
+              const active = calling?.students.some((x) => x.id === s.id);
+              const on = multi && picked.includes(s.id!);
               return (
                 <button
                   key={s.id}
-                  onClick={() => play({ student: s, command })}
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-3 text-left text-lg transition ${active ? 'border-ink bg-brand' : 'border-line bg-card hover:border-ink/40 hover:bg-paper'}`}
+                  onClick={() => (multi ? togglePick(s.id!) : play({ students: [s], command }))}
+                  aria-pressed={multi ? on : undefined}
+                  className={`flex items-center gap-2 rounded-xl border px-3 py-3 text-left text-lg transition ${
+                    active ? 'border-ink bg-brand' : on ? 'border-ink bg-brand-soft' : 'border-line bg-card hover:border-ink/40 hover:bg-paper'
+                  }`}
                 >
-                  <span className="w-7 shrink-0 text-right text-sm tabular-nums text-muted">{s.seatNo}</span>
+                  <span className="w-7 shrink-0 text-right text-sm tabular-nums text-muted">{multi ? (on ? '✓' : s.seatNo) : s.seatNo}</span>
                   <span className="truncate font-medium">{s.name}</span>
                 </button>
               );
@@ -160,18 +212,22 @@ export function Broadcast({ cls }: { cls: ClassInfo }) {
 
       {calling && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-6" onClick={stop}>
-          <div className="rounded-3xl bg-card px-16 py-12 text-center shadow-2xl">
+          <div className="max-w-5xl rounded-3xl bg-card px-16 py-12 text-center shadow-2xl">
             <div className="text-3xl">📢</div>
-            {calling.student ? (
-              <div className="mt-3 text-6xl font-black">
-                {prefs.callMode === 'no' ? (
-                  <span className="tabular-nums">{calling.student.seatNo} 號</span>
-                ) : (
-                  <>
-                    {prefs.callMode === 'both' && <span className="mr-4 text-4xl text-muted tabular-nums">{calling.student.seatNo} 號</span>}
-                    {prefs.callMode === 'name' ? spokenNames(calling.student.name, data, calling.student.id).givenShown : calling.student.name}
-                  </>
-                )}
+            {calling.students.length ? (
+              <div className={`mt-3 flex flex-wrap justify-center gap-x-8 gap-y-3 font-black ${calling.students.length > 3 ? 'text-4xl' : 'text-6xl'}`}>
+                {calling.students.map((s) => (
+                  <span key={s.id} className="whitespace-nowrap">
+                    {prefs.callMode === 'no' ? (
+                      <span className="tabular-nums">{s.seatNo} 號</span>
+                    ) : (
+                      <>
+                        {prefs.callMode === 'both' && <span className="mr-3 text-[0.65em] text-muted tabular-nums">{s.seatNo} 號</span>}
+                        {shownName(s)}
+                      </>
+                    )}
+                  </span>
+                ))}
               </div>
             ) : (
               <div className="mt-3 text-3xl font-bold text-muted">全班</div>

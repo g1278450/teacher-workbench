@@ -307,10 +307,13 @@ export function stopBroadcast() {
   currentAudio = null;
 }
 
-export interface Call {
+export interface Person {
   seatNo?: number;
-  name?: string; // 要念的全名（已經換成念法）
-  given?: string; // 要念的名字（不含姓）
+  name: string; // 要念的全名（已經換成念法）
+  given: string; // 要念的名字（不含姓）
+}
+export interface Call {
+  people: Person[]; // 一次可以叫好幾位（v0.7.1）；空的＝只播口令
   command?: BroadcastCommand;
 }
 
@@ -324,8 +327,9 @@ export async function announce(call: Call, p: VoicePrefs): Promise<boolean> {
     await chime(p.volume);
     if (!alive()) return false;
   }
-  if (call.name) {
-    const line = callLine(p.callMode, call.seatNo, call.name, call.given ?? call.name);
+  if (call.people.length) {
+    // 好幾位：「1號，王小明、2號，陳小華」→ 用頓號串起來（只叫座號時：「1號、2號」）
+    const line = call.people.map((x) => callLine(p.callMode, x.seatNo, x.name, x.given)).join('、');
     for (let i = 0; i < p.repeat; i++) {
       await speak(line, p);
       if (!alive()) return false;
