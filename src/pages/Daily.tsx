@@ -24,6 +24,9 @@ import {
   type DailyConfig,
   type DailyItem,
 } from '../lib/daily';
+import { titlesOf } from '../lib/daily';
+import { aiNewItem, aiQuiz, type QuizQ } from '../lib/daily/aiDaily';
+import { aiAvailable } from '../lib/ai';
 
 const catInfo = (c: DailyCat) => CATS.find((x) => x.key === c)!;
 
@@ -37,6 +40,11 @@ export function Daily({ cls }: { cls: ClassInfo }) {
   const [reveal, setReveal] = useState(false);
   const [big, setBig] = useState(false);
   const [modal, setModal] = useState<null | 'settings' | 'add'>(null);
+  // v0.12.1 AI
+  const [aiItem, setAiItem] = useState<{ cat: DailyCat; item: DailyItem; saved?: boolean } | null>(null);
+  const [quiz, setQuiz] = useState<{ key: string; qs: QuizQ[] } | null>(null);
+  const [shownAns, setShownAns] = useState<number[]>([]);
+  const [aiBusy, setAiBusy] = useState<'' | 'item' | 'quiz'>('');
 
   useEffect(() => () => void stopSpeak(), []);
   useEffect(() => {
@@ -44,7 +52,10 @@ export function Daily({ cls }: { cls: ClassInfo }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  useEffect(() => setReveal(false), [cat, date, offsets, lv]);
+  useEffect(() => setReveal(false), [cat, date, offsets, lv, aiItem]);
+  useEffect(() => {
+    setAiItem(null);
+  }, [cat, date, offsets, lv]);
 
   if (!d) return null;
   const cfg = d.cfg;
@@ -52,8 +63,40 @@ export function Daily({ cls }: { cls: ClassInfo }) {
   const level: Level = lv ?? cfg.level ?? 'mid';
   const shown = catsFor(cfg.cats, level);
   const current = cat && shown.includes(cat) ? cat : featuredCat(date, cfg, level);
-  const pick = current ? pickItem(current, date, cfg, offsets[current] ?? 0, level) : null;
+  const basePick = current ? pickItem(current, date, cfg, offsets[current] ?? 0, level) : null;
+  const usingAi = !!(aiItem && aiItem.cat === current);
+  const pick = usingAi ? { item: aiItem!.item, note: '🤖 AI 寫的，請老師先確認內容正確' } : basePick;
   const info = current ? catInfo(current) : null;
+  const quizKey = pick && current ? `${current}|${pick.item.title}|${level}` : '';
+  const curQuiz = quiz && quiz.key === quizKey ? quiz.qs : null;
+
+  const genItem = async () => {
+    if (!current || aiBusy) return;
+    if (!aiAvailable()) return toast('要登入後才能使用 AI', 'error');
+    setAiBusy('item');
+    const r = await aiNewItem(current, level, titlesOf(current, cfg.custom), date);
+    setAiBusy('');
+    if (!r.ok) return toast(r.reason, 'error');
+    setAiItem({ cat: current, item: r.item });
+  };
+  const genQuiz = async () => {
+    if (!current || !pick || aiBusy) return;
+    if (!aiAvailable()) return toast('要登入後才能使用 AI', 'error');
+    setAiBusy('quiz');
+    const r = await aiQuiz(current, level, pick.item);
+    setAiBusy('');
+    if (!r.ok) return toast(r.reason, 'error');
+    setQuiz({ key: quizKey, qs: r.questions });
+    setShownAns([]);
+  };
+  const saveAi = async () => {
+    if (!aiItem || aiItem.saved) return;
+    const letter = LEVELS.find((l) => l.key === level)!.letter;
+    const item: CustomItem = { ...aiItem.item, cat: aiItem.cat, id: `ai${Date.now().toString(36)}`, custom: true, lv: letter === 'T' ? undefined : letter };
+    await save({ ...cfg, custom: [...cfg.custom, item] });
+    setAiItem({ ...aiItem, saved: true });
+    toast('已收藏，之後會輪流出現在這個類別');
+  };
 
   return (
     <div className="space-y-5">
@@ -110,11 +153,39 @@ export function Daily({ cls }: { cls: ClassInfo }) {
                 <button className="btn" onClick={() => setOffsets((o) => ({ ...o, [current]: (o[current] ?? 0) + 1 }))} title="今天想看別的">
                   🔀 換一則
                 </button>
+                <button className="btn" disabled={!!aiBusy} onClick={genItem} title="請 AI 依照這個類別和年級，現寫一則新的">
+                  {aiBusy === 'item' ? '🤖 寫寫看……' : '🤖 AI 再來一則'}
+                </button>
+                <button className="btn" disabled={!!aiBusy} onClick={genQuiz} title="請 AI 根據這一則出 3 題小問答">
+                  {aiBusy === 'quiz' ? '🤖 出題中……' : '🤖 出問答題'}
+                </button>
+                {usingAi && (
+                  <>
+                    <button className="btn" disabled={aiItem!.saved} onClick={saveAi}>
+                      {aiItem!.saved ? '✓ 已收藏' : '⭐ 收藏這則'}
+                    </button>
+                    <button className="btn" onClick={() => setAiItem(null)}>
+                      ↩ 回到今天這則
+                    </button>
+                  </>
+                )}
                 <span className="flex-1" />
                 <button className="btn-primary" onClick={() => setBig(true)}>
                   📺 投影（全螢幕）
                 </button>
               </div>
+            </div>
+          )}
+
+          {curQuiz && (
+            <div className="card">
+              <div className="mb-3 flex items-center justify-between">
+                <div className="font-bold">🙋 小問答（AI 出題）</div>
+                <button className="text-xs text-muted hover:text-ink" onClick={() => setQuiz(null)}>
+                  收起
+                </button>
+              </div>
+              <QuizView qs={curQuiz} shown={shownAns} onShow={(i) => setShownAns((s) => (s.includes(i) ? s : [...s, i]))} />
             </div>
           )}
         </>
@@ -127,6 +198,12 @@ export function Daily({ cls }: { cls: ClassInfo }) {
           </button>
           <div className="mx-auto max-w-5xl">
             <ItemView cat={current} pick={pick} reveal={reveal} onReveal={() => setReveal(true)} big />
+            {curQuiz && (
+              <div className="mt-12 border-t border-line pt-8">
+                <div className="mb-6 text-3xl font-black">🙋 小問答</div>
+                <QuizView big qs={curQuiz} shown={shownAns} onShow={(i) => setShownAns((s) => (s.includes(i) ? s : [...s, i]))} />
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -134,6 +211,36 @@ export function Daily({ cls }: { cls: ClassInfo }) {
       {modal === 'settings' && <SettingsModal cfg={cfg} onSave={save} onClose={() => setModal(null)} />}
       {modal === 'add' && <AddModal cfg={cfg} onSave={save} onClose={() => setModal(null)} defaultCat={current ?? 'idiom'} />}
     </div>
+  );
+}
+
+function QuizView({ qs, shown, onShow, big }: { qs: QuizQ[]; shown: number[]; onShow: (i: number) => void; big?: boolean }) {
+  return (
+    <ol className={big ? 'space-y-8' : 'space-y-4'}>
+      {qs.map((q, i) => (
+        <li key={i} className={big ? 'text-3xl' : 'text-base'}>
+          <div className="font-bold">
+            {i + 1}. {q.q}
+          </div>
+          {!!q.options?.length && (
+            <div className={`mt-1 flex flex-wrap gap-x-6 ${big ? 'text-2xl' : 'text-sm'}`}>
+              {q.options.map((o, k) => (
+                <span key={k}>
+                  {'ABCDE'[k]}. {o}
+                </span>
+              ))}
+            </div>
+          )}
+          {shown.includes(i) ? (
+            <div className={`mt-2 rounded-xl bg-brand-soft/60 ${big ? 'p-4 text-2xl' : 'p-2 text-sm'}`}>✅ {q.a}</div>
+          ) : (
+            <button className={`mt-2 text-muted hover:text-ink ${big ? 'text-xl' : 'text-xs'}`} onClick={() => onShow(i)}>
+              👀 看答案
+            </button>
+          )}
+        </li>
+      ))}
+    </ol>
   );
 }
 

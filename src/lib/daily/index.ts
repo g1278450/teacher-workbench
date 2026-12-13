@@ -38,10 +38,13 @@ const BUILTIN = Object.fromEntries(
 
 export const isTeacherCat = (c: DailyCat) => !!CATS.find((x) => x.key === c)?.teacher;
 const letterOf = (lv: Level) => LEVELS.find((l) => l.key === lv)!.letter;
-/** 這一則適不適合這個年級（老師專區不分年級；自己新增的都顯示） */
-const fits = (cat: DailyCat, it: DailyItem, lv: Level) => isTeacherCat(cat) || !!it.custom || !it.lv || it.lv.includes(letterOf(lv));
+/** 這一則適不適合這個年級（老師專區不分年級；自己新增、沒標年級的都顯示） */
+const fits = (cat: DailyCat, it: DailyItem, lv: Level) => isTeacherCat(cat) || !it.lv || it.lv.includes(letterOf(lv));
 
 export const builtinCount = (c: DailyCat, lv?: Level) => (lv ? BUILTIN[c].filter((i) => fits(c, i, lv)).length : BUILTIN[c].length);
+
+/** 這個類別已經有的標題（請 AI 不要重複） */
+export const titlesOf = (c: DailyCat, custom: { cat: DailyCat; title: string }[]) => [...BUILTIN[c].map((i) => i.title), ...custom.filter((x) => x.cat === c).map((x) => x.title)];
 
 /** 這個年級看得到的類別 */
 export const catsFor = (cats: DailyCat[], lv: Level) => cats.filter((c) => isTeacherCat(c) === (lv === 'teacher'));
