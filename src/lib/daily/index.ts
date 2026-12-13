@@ -1,6 +1,7 @@
-// 每日一學（v0.10.0）：依日期挑每個類別的「今天這一則」、老師的設定（要哪些類別、自己新增的內容）、念出來
+// 每日一學（v0.10.0 起）：依日期挑每個類別的「今天這一則」、老師的設定（要哪些類別、自己新增的內容）、念出來
+// v0.11.0：分年級（低／中／高）＋老師專區
 import { db, type ClassInfo } from '../../db';
-import { CATS, type DailyCat, type DailyItem } from './types';
+import { CATS, LEVELS, type CatInfo, type DailyCat, type DailyItem, type Level } from './types';
 import { IDIOMS } from './idioms';
 import { POEMS } from './poems';
 import { PEOPLE } from './people';
@@ -8,10 +9,13 @@ import { ON_THIS_DAY } from './onthisday';
 import { ENGLISH } from './english';
 import { ART, MUSIC } from './arts';
 import { MATH, SCIENCE, TAIWAN } from './science';
+import { LOW } from './low';
+import { CLASSROOM, METHOD, PARENT, PSYCH, QUOTE } from './teacher';
+import { tagLevels } from './levels';
 
-export { CATS, type DailyCat, type DailyItem };
+export { CATS, LEVELS, type CatInfo, type DailyCat, type DailyItem, type Level };
 
-const BUILTIN: Record<DailyCat, DailyItem[]> = {
+const RAW: Record<DailyCat, DailyItem[]> = {
   idiom: IDIOMS,
   poem: POEMS,
   people: PEOPLE,
@@ -22,8 +26,32 @@ const BUILTIN: Record<DailyCat, DailyItem[]> = {
   science: SCIENCE,
   math: MATH,
   taiwan: TAIWAN,
+  classroom: CLASSROOM,
+  psych: PSYCH,
+  parent: PARENT,
+  quote: QUOTE,
+  method: METHOD,
 };
-export const builtinCount = (c: DailyCat) => BUILTIN[c].length;
+const BUILTIN = Object.fromEntries(
+  (Object.keys(RAW) as DailyCat[]).map((c) => [c, [...tagLevels(c, RAW[c]), ...(LOW[c] ?? [])]]),
+) as Record<DailyCat, DailyItem[]>;
+
+export const isTeacherCat = (c: DailyCat) => !!CATS.find((x) => x.key === c)?.teacher;
+const letterOf = (lv: Level) => LEVELS.find((l) => l.key === lv)!.letter;
+/** 這一則適不適合這個年級（老師專區不分年級；自己新增的都顯示） */
+const fits = (cat: DailyCat, it: DailyItem, lv: Level) => isTeacherCat(cat) || !!it.custom || !it.lv || it.lv.includes(letterOf(lv));
+
+export const builtinCount = (c: DailyCat, lv?: Level) => (lv ? BUILTIN[c].filter((i) => fits(c, i, lv)).length : BUILTIN[c].length);
+
+/** 這個年級看得到的類別 */
+export const catsFor = (cats: DailyCat[], lv: Level) => cats.filter((c) => isTeacherCat(c) === (lv === 'teacher'));
+
+/** 從班級名稱猜年級：「三年二班」→ 中年級 */
+export function guessLevel(cls: ClassInfo): Level {
+  const name = cls.name.trim();
+  const n = '一二三四五六'.indexOf(name[0]) + 1 || Number(name.match(/\d/)?.[0] ?? 0);
+  return n === 1 || n === 2 ? 'low' : n === 5 || n === 6 ? 'high' : 'mid';
+}
 
 // ───── 老師的設定（一個班一筆，跟著備份和雲端同步） ─────
 export const DAILY_MODULE = 'daily';
@@ -31,12 +59,19 @@ export type CustomItem = DailyItem & { cat: DailyCat; id: string };
 export interface DailyConfig {
   cats: DailyCat[]; // 要顯示的類別（照這個順序）
   custom: CustomItem[];
+  level?: Level; // 預設年級（v0.11.0）
 }
 export const defaultDaily = (): DailyConfig => ({ cats: CATS.map((c) => c.key), custom: [] });
 
 export async function loadDaily(cls: ClassInfo): Promise<{ id?: number; cfg: DailyConfig }> {
   const e = await db.ledger.where('[classId+module]').equals([cls.id!, DAILY_MODULE]).first();
-  return { id: e?.id, cfg: e ? { ...defaultDaily(), ...(e.data as Partial<DailyConfig>) } : defaultDaily() };
+  const cfg: DailyConfig = e ? { ...defaultDaily(), ...(e.data as Partial<DailyConfig>) } : defaultDaily();
+  if (!cfg.level) {
+    // v0.10.0 存的設定：補上老師專區的類別、從班名猜年級
+    cfg.cats = [...cfg.cats, ...CATS.filter((c) => c.teacher && !cfg.cats.includes(c.key)).map((c) => c.key)];
+    cfg.level = guessLevel(cls);
+  }
+  return { id: e?.id, cfg };
 }
 export async function saveDaily(cls: ClassInfo, entryId: number | undefined, cfg: DailyConfig) {
   const data = cfg as unknown as Record<string, unknown>;
@@ -54,7 +89,7 @@ export interface Pick {
 }
 
 /** 某類別在某一天要顯示的那一則；offset＝老師按「換一則」 */
-export function pickItem(cat: DailyCat, date: string, cfg: DailyConfig, offset = 0): Pick | null {
+export function pickItem(cat: DailyCat, date: string, cfg: DailyConfig, offset = 0, level: Level = cfg.level ?? 'mid'): Pick | null {
   const mine = cfg.custom.filter((c) => c.cat === cat);
   if (cat === 'onthisday') {
     const all = [...mine, ...BUILTIN.onthisday].filter((i) => i.md);
@@ -77,15 +112,18 @@ export function pickItem(cat: DailyCat, date: string, cfg: DailyConfig, offset =
     const [m, d] = x.i.md!.split('-').map(Number);
     return { item: x.i, note: `今天沒有收錄，先介紹 ${m} 月 ${d} 日（再過 ${x.days} 天）` };
   }
-  const pool = [...BUILTIN[cat], ...mine];
+  const all = [...BUILTIN[cat], ...mine];
+  const fit = all.filter((i) => fits(cat, i, level));
+  const pool = fit.length ? fit : all; // 這個年級沒有內容就全部輪
   if (!pool.length) return null;
   const salt = CATS.findIndex((c) => c.key === cat) * 7; // 不同類別錯開
   return { item: pool[mod(dayNum(date) + salt + offset, pool.length)] };
 }
 
 /** 首頁用：今天輪到哪一個類別 */
-export function featuredCat(date: string, cfg: DailyConfig): DailyCat | null {
-  return cfg.cats.length ? cfg.cats[mod(dayNum(date), cfg.cats.length)] : null;
+export function featuredCat(date: string, cfg: DailyConfig, level: Level = cfg.level ?? 'mid'): DailyCat | null {
+  const cats = catsFor(cfg.cats, level);
+  return cats.length ? cats[mod(dayNum(date), cats.length)] : null;
 }
 
 // ───── 念出來 ─────

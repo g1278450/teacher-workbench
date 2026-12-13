@@ -10,6 +10,9 @@ import { todayStr } from '../lib/date';
 import {
   builtinCount,
   CATS,
+  catsFor,
+  LEVELS,
+  type Level,
   featuredCat,
   loadDaily,
   pickItem,
@@ -29,6 +32,7 @@ export function Daily({ cls }: { cls: ClassInfo }) {
   const d = useLiveQuery(() => loadDaily(cls), [cls.id]);
   const [date, setDate] = useState(todayStr());
   const [cat, setCat] = useState<DailyCat | null>(null);
+  const [lv, setLv] = useState<Level | null>(null);
   const [offsets, setOffsets] = useState<Partial<Record<DailyCat, number>>>({});
   const [reveal, setReveal] = useState(false);
   const [big, setBig] = useState(false);
@@ -40,13 +44,15 @@ export function Daily({ cls }: { cls: ClassInfo }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  useEffect(() => setReveal(false), [cat, date, offsets]);
+  useEffect(() => setReveal(false), [cat, date, offsets, lv]);
 
   if (!d) return null;
   const cfg = d.cfg;
   const save = (next: DailyConfig) => saveDaily(cls, d.id, next);
-  const current = cat && cfg.cats.includes(cat) ? cat : featuredCat(date, cfg);
-  const pick = current ? pickItem(current, date, cfg, offsets[current] ?? 0) : null;
+  const level: Level = lv ?? cfg.level ?? 'mid';
+  const shown = catsFor(cfg.cats, level);
+  const current = cat && shown.includes(cat) ? cat : featuredCat(date, cfg, level);
+  const pick = current ? pickItem(current, date, cfg, offsets[current] ?? 0, level) : null;
   const info = current ? catInfo(current) : null;
 
   return (
@@ -62,17 +68,26 @@ export function Daily({ cls }: { cls: ClassInfo }) {
             ＋ 自己新增
           </button>
           <button className="btn" onClick={() => setModal('settings')}>
-            ⚙ 選類別
+            ⚙ 年級與類別
           </button>
         </div>
       </div>
 
-      {!cfg.cats.length ? (
-        <div className="card text-center text-muted">還沒有選任何類別，按右上角「⚙ 選類別」挑幾個吧。</div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-sm text-muted">適合：</span>
+        {LEVELS.map((l) => (
+          <button key={l.key} className="filter-btn" aria-pressed={l.key === level} onClick={() => setLv(l.key)}>
+            {l.short}
+          </button>
+        ))}
+      </div>
+
+      {!shown.length ? (
+        <div className="card text-center text-muted">還沒有選任何類別，按右上角「⚙ 年級與類別」挑幾個吧。</div>
       ) : (
         <>
           <div className="flex flex-wrap gap-1.5">
-            {cfg.cats.map((c) => (
+            {shown.map((c) => (
               <button key={c} className="filter-btn" aria-pressed={c === current} onClick={() => setCat(c)}>
                 {catInfo(c).icon} {catInfo(c).label}
               </button>
@@ -162,10 +177,12 @@ function SettingsModal({ cfg, onSave, onClose }: { cfg: DailyConfig; onSave: (c:
   const toast = useToast();
   const [cats, setCats] = useState<DailyCat[]>(cfg.cats);
   const [custom, setCustom] = useState<CustomItem[]>(cfg.custom);
+  const [level, setLevel] = useState<Level>(cfg.level ?? 'mid');
+  const stuLv: Level = level === 'teacher' ? 'mid' : level;
   const toggle = (c: DailyCat) => setCats((xs) => (xs.includes(c) ? xs.filter((x) => x !== c) : CATS.map((x) => x.key).filter((k) => k === c || xs.includes(k))));
   return (
     <Modal
-      title="選類別與管理自己的內容"
+      title="年級、類別與自己的內容"
       wide
       onClose={onClose}
       footer={
@@ -176,7 +193,7 @@ function SettingsModal({ cfg, onSave, onClose }: { cfg: DailyConfig; onSave: (c:
           <button
             className="btn-primary"
             onClick={async () => {
-              await onSave({ cats, custom });
+              await onSave({ cats, custom, level });
               toast('已儲存');
               onClose();
             }}
@@ -186,23 +203,40 @@ function SettingsModal({ cfg, onSave, onClose }: { cfg: DailyConfig; onSave: (c:
         </>
       }
     >
-      <p className="mb-3 text-sm text-muted">勾選要出現的類別。首頁的「每日一學」卡片會每天輪流介紹其中一類。</p>
-      <div className="grid grid-cols-2 gap-2">
-        {CATS.map((c) => {
-          const mine = custom.filter((x) => x.cat === c.key).length;
-          return (
-            <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm">
-              <input type="checkbox" checked={cats.includes(c.key)} onChange={() => toggle(c.key)} />
-              <span className="flex-1">
-                {c.icon} {c.label}
-              </span>
-              <span className="text-xs text-muted">
-                內建 {builtinCount(c.key)} 則{mine ? `＋自己 ${mine} 則` : ''}
-              </span>
-            </label>
-          );
-        })}
+      <label className="label">這個班預設的年級</label>
+      <div className="mb-1 flex flex-wrap gap-1.5">
+        {LEVELS.map((l) => (
+          <button key={l.key} className="filter-btn" aria-pressed={l.key === level} onClick={() => setLevel(l.key)}>
+            {l.label}
+          </button>
+        ))}
       </div>
+      <p className="mb-4 text-xs text-muted">首頁的「每日一學」卡片會用這個年級，每天輪流介紹一類。在每日一學頁面上也可以隨時切換。</p>
+      {[
+        { title: '給學生的類別', list: CATS.filter((c) => !c.teacher) },
+        { title: '👩‍🏫 老師專區', list: CATS.filter((c) => c.teacher) },
+      ].map((g) => (
+        <div key={g.title} className="mb-4">
+          <div className="mb-2 font-bold">{g.title}</div>
+          <div className="grid grid-cols-2 gap-2">
+            {g.list.map((c) => {
+              const mine = custom.filter((x) => x.cat === c.key).length;
+              return (
+                <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm">
+                  <input type="checkbox" checked={cats.includes(c.key)} onChange={() => toggle(c.key)} />
+                  <span className="flex-1">
+                    {c.icon} {c.label}
+                  </span>
+                  <span className="text-xs text-muted">
+                    {c.teacher ? `內建 ${builtinCount(c.key)} 則` : `${LEVELS.find((l) => l.key === stuLv)!.short} ${builtinCount(c.key, stuLv)} 則`}
+                    {mine ? `＋自己 ${mine} 則` : ''}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      ))}
       {custom.length > 0 && (
         <>
           <div className="mb-2 mt-5 font-bold">自己新增的內容</div>
