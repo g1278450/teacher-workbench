@@ -10,6 +10,8 @@ import { exportRows } from '../lib/excel';
 import { useToast } from '../components/Toast';
 import { Empty } from '../components/ui';
 import { celebrate } from '../fx/Celebrate';
+import { aiAvailable } from '../lib/ai';
+import { aiComment, TONES, type Tone } from '../lib/aiComment';
 
 export const COMMENTS_MODULE = 'comments';
 type CEntry = LedgerEntry & { data: { term: string; text: string } };
@@ -146,6 +148,8 @@ export function Comments({ cls }: { cls: ClassInfo }) {
           onSave={save}
           onNext={goNext}
           onDraft={() => draftComment(current, events)}
+          events={events}
+          allNames={students.map((s) => s.name)}
           toast={toast}
         />
       </div>
@@ -203,6 +207,8 @@ function Editor({
   onSave,
   onNext,
   onDraft,
+  events,
+  allNames,
   toast,
 }: {
   f: StudentFacts;
@@ -210,9 +216,29 @@ function Editor({
   onSave: (t: string) => Promise<void>;
   onNext: () => void;
   onDraft: () => string;
+  events: LedgerEntry[];
+  allNames: string[];
   toast: (t: string, k?: 'ok' | 'error') => void;
 }) {
   const [text, setText] = useState(initial);
+  // v0.13.0 AI
+  const [aiOpen, setAiOpen] = useState(false);
+  const [tone, setTone] = useState<Tone>(() => (localStorage.getItem('twb-ai-tone') as Tone) || 'warm');
+  const [aiLen, setAiLen] = useState(() => Number(localStorage.getItem('twb-ai-len')) || 120);
+  const [note, setNote] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiText, setAiText] = useState('');
+  const runAi = async (polish: boolean) => {
+    if (aiBusy) return;
+    if (!aiAvailable()) return toast('要登入後才能使用 AI', 'error');
+    localStorage.setItem('twb-ai-tone', tone);
+    localStorage.setItem('twb-ai-len', String(aiLen));
+    setAiBusy(true);
+    const r = await aiComment({ f, events, allNames, tone, length: aiLen, note, current: polish ? text : '' });
+    setAiBusy(false);
+    if (!r.ok) return toast(r.reason, 'error');
+    setAiText(r.text);
+  };
   const [cat, setCat] = useState(Object.keys(PHRASES)[0]);
   const [askReplace, setAskReplace] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -279,6 +305,9 @@ function Editor({
             取消
           </button>
         )}
+        <button className="btn" aria-pressed={aiOpen} onClick={() => setAiOpen((o) => !o)}>
+          🤖 AI 協助
+        </button>
         <span className="ml-auto text-xs text-muted">{dirty ? '輸入中…' : initial ? '已自動儲存' : ''}</span>
         <button
           className="btn"
@@ -305,6 +334,74 @@ function Editor({
           存好，下一位 →
         </button>
       </div>
+
+      {/* v0.13.0 AI 協助 */}
+      {aiOpen && (
+        <div className="space-y-3 rounded-xl border border-brand/40 bg-brand-soft/30 p-3">
+          <div className="flex flex-wrap items-center gap-1.5 text-sm">
+            <span className="mr-1 text-muted">語氣</span>
+            {TONES.map((t) => (
+              <button key={t.key} className="filter-btn" aria-pressed={tone === t.key} title={t.desc} onClick={() => setTone(t.key)}>
+                {t.label}
+              </button>
+            ))}
+            <span className="mx-2 h-5 w-px bg-line" />
+            <span className="mr-1 text-muted">字數</span>
+            {[80, 120, 150].map((n) => (
+              <button key={n} className="filter-btn" aria-pressed={aiLen === n} onClick={() => setAiLen(n)}>
+                約 {n}
+              </button>
+            ))}
+          </div>
+          <textarea
+            className="input text-sm"
+            rows={2}
+            placeholder="想補充的（選填）：例如「這學期很投入科展」、「最近比較少跟同學吵架了」、「希望他多閱讀」"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button className="btn-primary" disabled={aiBusy} onClick={() => runAi(false)}>
+              {aiBusy ? '🤖 寫寫看……' : aiText ? '🔄 再寫一版' : '🤖 依資料寫草稿'}
+            </button>
+            <button className="btn" disabled={aiBusy || !text.trim()} onClick={() => runAi(true)} title="以目前寫的內容為基礎，請 AI 潤飾、補充">
+              ✨ 潤飾我寫的
+            </button>
+            <span className="text-xs text-muted">🔒 不會送出姓名、座號、家庭與輔導紀錄</span>
+          </div>
+          {aiText && (
+            <div className="rounded-xl bg-card p-3">
+              <div className="mb-1 flex items-center justify-between text-xs text-muted">
+                <span>AI 草稿（{aiText.length} 字）・請確認內容再使用</span>
+              </div>
+              <p className="whitespace-pre-wrap text-[15px] leading-relaxed">{aiText}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  className="btn-brand"
+                  onClick={() => {
+                    setText(aiText);
+                    setAiText('');
+                  }}
+                >
+                  用這段（取代）
+                </button>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setText((t) => (t.trim() ? t + aiText : aiText));
+                    setAiText('');
+                  }}
+                >
+                  接在後面
+                </button>
+                <button className="btn" onClick={() => setAiText('')}>
+                  不要
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 片語庫 */}
       <div className="rounded-xl bg-paper p-3">
