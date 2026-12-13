@@ -47,7 +47,8 @@ export interface SideSummary {
   at: number | null; // 最後修改時間
 }
 export interface Conflict {
-  kind: 'both' | 'first' | 'otherUser'; // 兩邊都改過／第一次登入兩邊都有資料／這台電腦是別的帳號的資料
+  // 兩邊都改過／第一次登入兩邊都有資料／這台電腦是別的帳號的資料／這台電腦有登入前留下、不知道是誰的資料
+  kind: 'both' | 'first' | 'otherUser' | 'unowned';
   local: SideSummary;
   cloud: SideSummary | null; // null＝雲端還沒有資料
   cloudSnap: Snapshot | null;
@@ -60,8 +61,9 @@ interface State {
   syncedAt: number | null;
   error: string;
   conflict: Conflict | null;
+  ready: boolean; // 登入後第一次跟雲端對完了（還沒對完時畫面先顯示「取回資料中」）
 }
-let state: State = { phase: 'off', dirty: false, syncedAt: null, error: '', conflict: null };
+let state: State = { phase: 'off', dirty: false, syncedAt: null, error: '', conflict: null, ready: true };
 const listeners = new Set<() => void>();
 let version = 0;
 const bump = () => {
@@ -230,12 +232,13 @@ async function reconcile() {
       if (!localHas) {
         writeMeta({ owner: me, rev: null });
         set({ phase: 'idle', error: '' });
-      } else if (sameOwner || !meta.owner) {
+      } else if (sameOwner) {
         writeMeta({ owner: me, rev: null });
         reconciling = false;
-        await push(); // 第一次登入：把這台電腦的資料傳上去
+        await push(); // 雲端那份不見了：用這台電腦的補回去
       } else {
-        await showConflict('otherUser', null);
+        // 這台電腦的資料不是這個帳號的（或不知道是誰的）：問老師，不自動傳到他的帳號
+        await showConflict(meta.owner ? 'otherUser' : 'unowned', null);
       }
       return;
     }
@@ -257,6 +260,7 @@ async function reconcile() {
     set({ phase: 'error', error: errText(e) });
   } finally {
     reconciling = false;
+    if (!state.ready) set({ ready: true });
   }
 }
 
@@ -296,20 +300,27 @@ export const syncNow = async () => {
   return state.phase === 'idle';
 };
 
-/** 登出；clear＝順便清掉這台電腦的資料（學校公用電腦用） */
-export async function logout(clear: boolean): Promise<{ ok: boolean; reason?: string }> {
-  if (readMeta().dirty && state.phase !== 'conflict') {
+/**
+ * 登出（v0.6.1）：先把還沒上傳的改動傳完，再清掉這台電腦的資料，回到登入畫面。
+ * 傳不上去時不登出（回傳 canForce）；force＝老師確定要放棄那些改動。
+ */
+export async function logout(force = false): Promise<{ ok: boolean; reason?: string; canForce?: boolean }> {
+  if (state.phase === 'conflict') return { ok: false, reason: '請先在跳出的視窗選擇要用哪一份資料' };
+  if (readMeta().dirty && !force) {
     const ok = await push();
-    if (!ok && clear) return { ok: false, reason: '還有改動沒傳到雲端，先不要清除；請確認網路後再試一次' };
+    if (!ok)
+      return {
+        ok: false,
+        canForce: (state.phase as Phase) !== 'conflict',
+        reason: (state.phase as Phase) === 'conflict' ? '雲端的資料被別台電腦改過，請先在跳出的視窗選擇要用哪一份' : `還有改動沒傳到雲端（${state.error || '請確認網路'}）`,
+      };
   }
   clearTimeout(pushTimer);
   await signOut();
-  if (clear) {
-    suppressUntil = Date.now() + 2000;
-    await clearAllData();
-    writeMeta({ ...EMPTY_META });
-  }
-  set({ phase: 'idle', conflict: null, error: '', dirty: readMeta().dirty });
+  suppressUntil = Date.now() + 2000;
+  await clearAllData();
+  writeMeta({ ...EMPTY_META });
+  set({ phase: 'idle', conflict: null, error: '', dirty: false, syncedAt: null });
   return { ok: true };
 }
 
@@ -328,7 +339,13 @@ export async function startSync() {
   auth.subscribe(() => {
     const isIn = auth.status() === 'in';
     // Supabase 規定不能在登入通知裡直接呼叫它，所以延後一下
-    if (isIn && !wasIn) setTimeout(() => void reconcile(), 0);
+    if (isIn && !wasIn) {
+      set({ ready: false });
+      setTimeout(async () => {
+        await reconcile();
+        if (!state.ready) set({ ready: true }); // reconcile 沒跑（例如正在上傳）也不要卡在載入畫面
+      }, 0);
+    }
     if (!isIn) clearTimeout(pushTimer);
     wasIn = isIn;
   });

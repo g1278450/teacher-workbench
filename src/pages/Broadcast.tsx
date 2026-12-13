@@ -14,6 +14,9 @@ import {
   RECORD_MAX_MS,
   recordUnavailable,
   saveBroadcast,
+  spokenNames,
+  autoSurnameLen,
+  POLYPHONES,
   startRecording,
   stopBroadcast,
   useVoicePrefs,
@@ -53,14 +56,13 @@ export function Broadcast({ cls }: { cls: ClassInfo }) {
   const data = bc.data;
   const save = (next: BroadcastData) => saveBroadcast(cls, bc.id, next);
   const command = data.commands.find((c) => c.id === cmdId) ?? data.commands[0];
-  const reading = (s: Student) => data.readings[String(s.id)]?.trim() || s.name;
-
   const play = async (c: Omit<Calling, 'key'>) => {
     clearTimeout(hideTimer.current);
     const key = Date.now();
     setCalling({ ...c, key });
     setLast(c);
-    const finished = await announce({ seatNo: c.student?.seatNo, name: c.student ? reading(c.student) : undefined, command: c.command }, prefs);
+    const sp = c.student ? spokenNames(c.student.name, data, c.student.id) : undefined;
+    const finished = await announce({ seatNo: c.student?.seatNo, name: sp?.full, given: sp?.given, command: c.command }, prefs);
     if (finished) hideTimer.current = window.setTimeout(() => setCalling((cur) => (cur?.key === key ? null : cur)), 1500);
   };
   function stop() {
@@ -167,7 +169,7 @@ export function Broadcast({ cls }: { cls: ClassInfo }) {
                 ) : (
                   <>
                     {prefs.callMode === 'both' && <span className="mr-4 text-4xl text-muted tabular-nums">{calling.student.seatNo} 號</span>}
-                    {calling.student.name}
+                    {prefs.callMode === 'name' ? spokenNames(calling.student.name, data, calling.student.id).givenShown : calling.student.name}
                   </>
                 )}
               </div>
@@ -316,7 +318,13 @@ function VoiceModal({ prefs, onChange, onClose }: { prefs: VoicePrefs; onChange:
   );
 }
 
-/** 破音字念錯時，填一個同音字當念法；畫面上還是顯示原本的名字 */
+/**
+ * 名字念法（v0.7.0）：
+ * - 破音字：自動找出名字裡常見的破音字，讓老師點注音選念法（背後換成同音字給電腦念）
+ * - 姓幾個字：「只叫名字」時要去掉姓，複姓自動判斷，錯了可以改
+ * - 也可以自己填整串同音字（字庫裡沒有的字）
+ * 畫面上一律顯示原本的名字。
+ */
 function ReadingsModal({
   students,
   data,
@@ -330,14 +338,37 @@ function ReadingsModal({
   prefs: VoicePrefs;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState<Record<string, string>>(data.readings);
+  const [readings, setReadings] = useState<Record<string, string>>(data.readings);
+  const [surname, setSurname] = useState<Record<string, 0 | 1 | 2>>(data.surname ?? {});
+  const [onlyPoly, setOnlyPoly] = useState(false);
   const toast = useToast();
+  const draft: BroadcastData = { ...data, readings, surname };
+
   const done = async () => {
-    const readings = Object.fromEntries(Object.entries(draft).filter(([, v]) => v.trim()));
-    await onSave({ ...data, readings });
+    await onSave({ ...data, readings: Object.fromEntries(Object.entries(readings).filter(([, v]) => v.trim())), surname });
     toast('念法已儲存');
     onClose();
   };
+
+  const setReading = (s: Student, r: string) => setReadings((d) => ({ ...d, [String(s.id)]: r === s.name ? '' : r }));
+  /** 第 i 個字改念成 as（null＝電腦預設） */
+  const pick = (s: Student, i: number, as: string | null) => {
+    const chars = Array.from(s.name);
+    const cur = readings[String(s.id)]?.trim();
+    const base = cur && Array.from(cur).length === chars.length ? Array.from(cur) : [...chars];
+    base[i] = as ?? chars[i];
+    setReading(s, base.join(''));
+  };
+  const chosen = (s: Student, i: number) => {
+    const cur = readings[String(s.id)]?.trim();
+    const chars = Array.from(s.name);
+    if (!cur || Array.from(cur).length !== chars.length) return '';
+    const c = Array.from(cur)[i];
+    return c === chars[i] ? '' : c;
+  };
+  const polyIdx = (s: Student) => Array.from(s.name).flatMap((c, i) => (POLYPHONES[c] ? [i] : []));
+  const shown = onlyPoly ? students.filter((s) => polyIdx(s).length || readings[String(s.id)]?.trim()) : students;
+
   return (
     <Modal
       title="名字念法"
@@ -354,24 +385,78 @@ function ReadingsModal({
         </>
       }
     >
-      <p className="mb-4 text-sm text-muted">
-        電腦常把破音字念錯（例如「曾」「單」「樂」）。按 ▶ 聽聽看，念錯的話在右邊填同音字，例如「曾小華」填「增小華」。空白＝照名字念。
+      <p className="mb-2 text-sm text-muted">
+        名字裡有破音字的，旁邊會出現注音選單，選好按 ▶ 聽聽看。字庫裡沒有的字，可以在最右邊自己填同音字（例如「曾小華」填「增小華」）。
+        「只叫名字」會去掉姓，複姓（歐陽、張簡…）會自動判斷，判斷錯了可以改「姓」。
       </p>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-2">
-        {students.map((s) => {
+      <label className="mb-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={onlyPoly} onChange={(e) => setOnlyPoly(e.target.checked)} />
+        只看有破音字（或改過念法）的學生
+      </label>
+      <div className="divide-y divide-line/60">
+        {shown.map((s) => {
           const k = String(s.id);
-          const say = draft[k]?.trim() || s.name;
+          const sp = spokenNames(s.name, draft, s.id);
+          const chars = Array.from(s.name);
+          const auto = autoSurnameLen(s.name);
           return (
-            <div key={s.id} className="flex items-center gap-2 text-sm">
+            <div key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-sm">
               <span className="w-6 text-right tabular-nums text-muted">{s.seatNo}</span>
-              <span className="w-20 truncate font-medium">{s.name}</span>
-              <button className="text-muted hover:text-ink" title="試聽" onClick={() => preview(say, prefs)}>
-                ▶
+              <span className="w-20 truncate font-medium" title={s.name}>
+                {s.name}
+              </span>
+              <button className="btn px-2 py-0.5 text-xs" title={`念：${sp.full}`} onClick={() => preview(sp.full, prefs)}>
+                ▶ 全名
               </button>
-              <input className="input flex-1 py-1" placeholder="念法（選填）" value={draft[k] ?? ''} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
+              <button className="btn px-2 py-0.5 text-xs" title={`念：${sp.given}`} onClick={() => preview(sp.given, prefs)}>
+                ▶ {sp.givenShown}
+              </button>
+              {polyIdx(s).map((i) => (
+                <label key={i} className="flex items-center gap-1">
+                  <span className="font-bold">{chars[i]}</span>
+                  <select className="input w-auto py-0.5 text-xs" value={chosen(s, i)} onChange={(e) => pick(s, i, e.target.value || null)}>
+                    <option value="">電腦預設</option>
+                    {POLYPHONES[chars[i]].map((o) => (
+                      <option key={o.zy} value={o.as}>
+                        {o.zy}（同「{o.as}」）{o.hint === '姓' ? '・當姓' : ''}
+                      </option>
+                    ))}
+                    {chosen(s, i) && !POLYPHONES[chars[i]].some((o) => o.as === chosen(s, i)) && <option value={chosen(s, i)}>念成「{chosen(s, i)}」</option>}
+                  </select>
+                </label>
+              ))}
+              <span className="flex-1" />
+              <label className="flex items-center gap-1 text-xs text-muted">
+                姓
+                <select
+                  className="input w-auto py-0.5 text-xs"
+                  value={surname[k] ?? ''}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setSurname((d) => {
+                      const next = { ...d };
+                      if (v === '') delete next[k];
+                      else next[k] = Number(v) as 0 | 1 | 2;
+                      return next;
+                    });
+                  }}
+                >
+                  <option value="">自動（{auto ? `${auto} 個字` : '不去掉'}）</option>
+                  <option value="1">1 個字</option>
+                  <option value="2">2 個字</option>
+                  <option value="0">不去掉（例如外文名字）</option>
+                </select>
+              </label>
+              <input
+                className="input w-28 py-0.5 text-xs"
+                placeholder="自己填同音字"
+                value={readings[k] ?? ''}
+                onChange={(e) => setReadings((d) => ({ ...d, [k]: e.target.value }))}
+              />
             </div>
           );
         })}
+        {!shown.length && <p className="py-4 text-center text-sm text-muted">沒有名字裡有破音字的學生</p>}
       </div>
     </Modal>
   );

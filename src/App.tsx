@@ -26,6 +26,8 @@ import { Weekly } from './pages/Weekly';
 import { Seating } from './pages/Seating';
 import { Notes } from './pages/Notes';
 import { Broadcast } from './pages/Broadcast';
+import { GateMessage, LoginPage } from './components/Cloud';
+import { useCloud } from './lib/sync';
 
 // 用網址 # 記住目前頁面，重新整理不會跳回首頁
 // claude.ai 保留了 #settings，所以設定頁的網址用 #setup
@@ -42,6 +44,8 @@ export default function App() {
   const [theme, setTheme] = usePref<Theme>('theme', 'warm', 'data-theme');
   const [classId, setClassId] = useCurrentClassId();
   const classes = useLiveQuery(() => db.classes.toArray());
+  const cloud = useCloud();
+  const [holdLogin, setHoldLogin] = useState(false); // 登入頁還在問「要不要設密碼」
 
   useEffect(() => {
     const onHash = () => setPage(readHash());
@@ -53,6 +57,14 @@ export default function App() {
     setPage(p);
     window.scrollTo(0, 0);
   };
+
+  // 網頁版（有開雲端）一定要登入才能用；檔案版不受影響
+  if (cloud.enabled) {
+    if (cloud.auth === 'off' || cloud.auth === 'loading') return <GateMessage text="連線中…" />;
+    if (cloud.auth === 'error') return <GateMessage text="連不上雲端服務，請確認網路後重新整理。" retry />;
+    if (cloud.auth !== 'in' || holdLogin) return <LoginPage onHold={setHoldLogin} />;
+    if (!cloud.state.ready) return <GateMessage text="正在取回你的班級資料…" />;
+  }
 
   if (classes === undefined) return null; // 資料庫載入中
   const cls = classes.find((c) => c.id === classId) ?? classes[0];

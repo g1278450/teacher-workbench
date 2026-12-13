@@ -13,13 +13,128 @@ export interface BroadcastCommand {
 export interface BroadcastData {
   commands: BroadcastCommand[];
   readings: Record<string, string>; // 學生 id → 念法（破音字念錯時填同音字）
+  surname?: Record<string, 0 | 1 | 2>; // 學生 id → 姓有幾個字（自動判斷錯了才填；0＝沒有姓，例如外文名字）
 }
 
 const DEFAULT_COMMANDS = ['起立', '注意', '請到前面來', '請安靜', '坐下', '請到老師這裡'];
 export const defaultBroadcast = (): BroadcastData => ({
   commands: [{ id: NAME_ONLY, text: '只叫名字' }, ...DEFAULT_COMMANDS.map((text, i) => ({ id: `c${i}`, text }))],
   readings: {},
+  surname: {},
 });
+
+// ───── 名字：姓、名、念法（v0.7.0） ─────
+// 台灣常見的複姓；其他一律當作單姓
+const COMPOUND_SURNAMES = [
+  '歐陽', '司馬', '諸葛', '上官', '張簡', '范姜', '張廖', '簡張', '西門', '東方', '公孫', '皇甫', '夏侯', '長孫', '端木', '令狐', '慕容',
+  '尉遲', '宇文', '司徒', '軒轅', '鍾離', '呼延', '澹臺', '澹台', '南宮', '萬俟', '左丘',
+];
+const isCJK = (s: string) => /^[㐀-鿿豈-﫿]+$/.test(s);
+
+/** 自動判斷姓有幾個字：複姓 2、一般 1；不是中文名字（或只有一個字）就 0 */
+export function autoSurnameLen(name: string): 0 | 1 | 2 {
+  const n = name.trim();
+  if (n.length < 2 || !isCJK(n)) return 0;
+  if (n.length >= 3 && COMPOUND_SURNAMES.includes(n.slice(0, 2))) return 2;
+  return 1;
+}
+
+/** 念法：全名、名字（不含姓）。念法跟名字一樣長（同音字換字）時，名字也從念法裡切 */
+export function spokenNames(name: string, data: BroadcastData, id: number | undefined) {
+  const k = String(id);
+  const full = data.readings[k]?.trim() || name;
+  const len = data.surname?.[k] ?? autoSurnameLen(name);
+  const src = full.length === name.length ? full : name;
+  const given = src.slice(len) || src;
+  return { full, given, givenShown: name.slice(len) || name, surnameLen: len };
+}
+
+/** 常見的名字破音字：注音＋讓電腦念對的同音字（hint＝當姓的時候） */
+export interface PolyOption {
+  zy: string;
+  as: string;
+  hint?: string;
+}
+const P = (s: string): PolyOption[] =>
+  s.split('|').map((x) => {
+    const [zy, as, hint] = x.split(' ');
+    return { zy, as, hint };
+  });
+export const POLYPHONES: Record<string, PolyOption[]> = {
+  曾: P('ㄗㄥ 增 姓|ㄘㄥˊ 層'),
+  單: P('ㄕㄢˋ 善 姓|ㄉㄢ 丹|ㄔㄢˊ 蟬'),
+  樂: P('ㄩㄝˋ 月|ㄌㄜˋ 勒|ㄧㄠˋ 要'),
+  解: P('ㄒㄧㄝˋ 謝 姓|ㄐㄧㄝˇ 姐'),
+  仇: P('ㄑㄧㄡˊ 求 姓|ㄔㄡˊ 愁'),
+  區: P('ㄡ 歐 姓|ㄑㄩ 驅'),
+  查: P('ㄓㄚ 渣 姓|ㄔㄚˊ 茶'),
+  繆: P('ㄇㄧㄠˋ 妙 姓|ㄇㄡˊ 謀'),
+  華: P('ㄏㄨㄚˊ 滑|ㄏㄨㄚˋ 化 姓'),
+  長: P('ㄔㄤˊ 常|ㄓㄤˇ 掌'),
+  重: P('ㄓㄨㄥˋ 眾|ㄔㄨㄥˊ 崇'),
+  行: P('ㄒㄧㄥˊ 形|ㄏㄤˊ 航'),
+  柏: P('ㄅㄛˊ 伯|ㄅㄞˇ 百'),
+  茜: P('ㄑㄧㄢˋ 倩|ㄒㄧ 希'),
+  晟: P('ㄔㄥˊ 成|ㄕㄥˋ 盛'),
+  員: P('ㄩㄢˊ 元|ㄩㄣˋ 運 姓'),
+  沈: P('ㄕㄣˇ 審 姓|ㄔㄣˊ 陳'),
+  翟: P('ㄓㄞˊ 宅 姓|ㄉㄧˊ 笛'),
+  尉: P('ㄨㄟˋ 位|ㄩˋ 玉'),
+  蔚: P('ㄨㄟˋ 位|ㄩˋ 玉'),
+  覃: P('ㄑㄧㄣˊ 琴 姓|ㄊㄢˊ 談'),
+  召: P('ㄕㄠˋ 紹 姓|ㄓㄠˋ 照'),
+  種: P('ㄓㄨㄥˇ 腫|ㄓㄨㄥˋ 眾|ㄔㄨㄥˊ 蟲 姓'),
+  朝: P('ㄓㄠ 招|ㄔㄠˊ 潮'),
+  傳: P('ㄔㄨㄢˊ 船|ㄓㄨㄢˋ 賺'),
+  和: P('ㄏㄜˊ 河|ㄏㄢˋ 汗'),
+  寧: P('ㄋㄧㄥˊ 凝|ㄋㄧㄥˋ 濘'),
+  甯: P('ㄋㄧㄥˊ 凝|ㄋㄧㄥˋ 濘'),
+  都: P('ㄉㄨ 督|ㄉㄡ 兜'),
+  宿: P('ㄙㄨˋ 速|ㄒㄧㄡˋ 秀'),
+  祭: P('ㄐㄧˋ 記|ㄓㄞˋ 債 姓'),
+  秘: P('ㄇㄧˋ 密|ㄅㄧˋ 必 姓'),
+  盛: P('ㄕㄥˋ 勝|ㄔㄥˊ 成'),
+  參: P('ㄘㄢ 餐|ㄕㄣ 深'),
+  好: P('ㄏㄠˇ 郝|ㄏㄠˋ 號'),
+  興: P('ㄒㄧㄥ 星|ㄒㄧㄥˋ 杏'),
+  中: P('ㄓㄨㄥ 忠|ㄓㄨㄥˋ 眾'),
+  正: P('ㄓㄥˋ 政|ㄓㄥ 征'),
+  莘: P('ㄕㄣ 深|ㄒㄧㄣ 新'),
+  角: P('ㄐㄧㄠˇ 腳|ㄐㄩㄝˊ 決'),
+  載: P('ㄗㄞˋ 在|ㄗㄞˇ 宰'),
+  降: P('ㄐㄧㄤˋ 匠|ㄒㄧㄤˊ 祥'),
+  強: P('ㄑㄧㄤˊ 牆|ㄑㄧㄤˇ 搶'),
+  頡: P('ㄒㄧㄝˊ 協|ㄐㄧㄝˊ 傑'),
+  澄: P('ㄔㄥˊ 成|ㄉㄥˋ 鄧'),
+  綸: P('ㄌㄨㄣˊ 倫|ㄍㄨㄢ 關'),
+  葉: P('ㄧㄝˋ 業|ㄕㄜˋ 射'),
+  期: P('ㄑㄧˊ 其|ㄐㄧ 基'),
+  奇: P('ㄑㄧˊ 其|ㄐㄧ 基'),
+  炅: P('ㄐㄩㄥˇ 炯|ㄍㄨㄟˋ 桂 姓'),
+  冠: P('ㄍㄨㄢˋ 貫|ㄍㄨㄢ 官'),
+  曲: P('ㄑㄩ 驅|ㄑㄩˇ 取'),
+  應: P('ㄧㄥ 英|ㄧㄥˋ 硬'),
+  相: P('ㄒㄧㄤ 香|ㄒㄧㄤˋ 向'),
+  朴: P('ㄆㄨˊ 葡|ㄆㄧㄠˊ 瓢 姓'),
+  蓋: P('ㄍㄞˋ 概|ㄍㄜˇ 葛 姓'),
+  薄: P('ㄅㄛˊ 伯|ㄅㄠˊ 雹'),
+  賈: P('ㄐㄧㄚˇ 甲 姓|ㄍㄨˇ 古'),
+  任: P('ㄖㄣˋ 認|ㄖㄣˊ 人 姓'),
+  紀: P('ㄐㄧˋ 記|ㄐㄧˇ 擠'),
+  燕: P('ㄧㄢˋ 晏|ㄧㄢ 煙 姓'),
+  令: P('ㄌㄧㄥˋ 另|ㄌㄧㄥˊ 玲'),
+  屏: P('ㄆㄧㄥˊ 平|ㄅㄧㄥˇ 丙'),
+  乘: P('ㄔㄥˊ 成|ㄕㄥˋ 勝'),
+  媛: P('ㄩㄢˋ 願|ㄩㄢˊ 元'),
+  覺: P('ㄐㄩㄝˊ 決|ㄐㄧㄠˋ 叫'),
+  從: P('ㄘㄨㄥˊ 叢|ㄗㄨㄥˋ 縱'),
+  雋: P('ㄐㄩㄣˋ 俊|ㄐㄩㄢˋ 倦'),
+  筠: P('ㄩㄣˊ 雲|ㄐㄩㄣ 君'),
+  楷: P('ㄎㄞˇ 凱|ㄐㄧㄝ 皆'),
+  芯: P('ㄒㄧㄣ 心|ㄒㄧㄣˋ 信'),
+  禪: P('ㄔㄢˊ 蟬|ㄕㄢˋ 善'),
+  泊: P('ㄅㄛˊ 伯|ㄆㄛ 坡'),
+};
 
 /** 讀這個班的廣播設定（一個班一筆，存在通用台帳裡，備份和雲端同步會一起帶走） */
 export async function loadBroadcast(cls: ClassInfo) {
@@ -40,17 +155,19 @@ export interface VoicePrefs {
   repeat: 1 | 2; // 名字念幾次
   chime: boolean; // 叮咚
 }
-export type CallMode = 'both' | 'name' | 'no';
+export type CallMode = 'both' | 'full' | 'name' | 'no';
 export const CALL_MODES: { v: CallMode; label: string }[] = [
-  { v: 'both', label: '座號＋名字' },
+  { v: 'both', label: '座號＋全名' },
+  { v: 'full', label: '叫全名' },
   { v: 'name', label: '只叫名字' },
   { v: 'no', label: '只叫座號' },
 ];
-/** 要念出來的那句：「3號，王小明」／「王小明」／「3號」 */
-export function callLine(mode: CallMode, seatNo: number | undefined, name: string) {
-  if (mode === 'name' || !seatNo) return name;
+/** 要念出來的那句：「3號，王小明」／「王小明」／「小明」／「3號」 */
+export function callLine(mode: CallMode, seatNo: number | undefined, full: string, given: string) {
+  if (mode === 'name') return given;
+  if (mode === 'full' || !seatNo) return full;
   if (mode === 'no') return `${seatNo}號`;
-  return `${seatNo}號，${name}`;
+  return `${seatNo}號，${full}`;
 }
 const PREFS_KEY = 'twb-broadcast-prefs';
 const DEFAULT_PREFS: VoicePrefs = { voice: '', rate: 0.9, volume: 1, callMode: 'both', repeat: 1, chime: true };
@@ -192,7 +309,8 @@ export function stopBroadcast() {
 
 export interface Call {
   seatNo?: number;
-  name?: string; // 要念的名字（已經換成念法）
+  name?: string; // 要念的全名（已經換成念法）
+  given?: string; // 要念的名字（不含姓）
   command?: BroadcastCommand;
 }
 
@@ -207,7 +325,7 @@ export async function announce(call: Call, p: VoicePrefs): Promise<boolean> {
     if (!alive()) return false;
   }
   if (call.name) {
-    const line = callLine(p.callMode, call.seatNo, call.name);
+    const line = callLine(p.callMode, call.seatNo, call.name, call.given ?? call.name);
     for (let i = 0; i < p.repeat; i++) {
       await speak(line, p);
       if (!alive()) return false;

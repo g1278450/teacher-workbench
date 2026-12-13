@@ -1,5 +1,6 @@
-// 雲端同步的畫面（v0.5.0）：右上角帳號按鈕、登入視窗、帳號視窗、衝突視窗
-import { useState } from 'react';
+// 雲端同步的畫面：登入頁、右上角帳號按鈕、帳號視窗、衝突視窗
+// v0.6.1：網頁版一定要登入才能用（App.tsx 把沒登入的人擋在登入頁）
+import { useState, type ReactNode } from 'react';
 import { Modal } from './Modal';
 import { useToast } from './Toast';
 import { sendCode, setPassword, signInPassword, verifyCode } from '../lib/cloud';
@@ -9,19 +10,15 @@ import { exportBackup } from '../lib/backup';
 const timeText = (t: number | null) =>
   t ? new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
 
-/** 右上角：沒登入＝「登入同步」；登入後＝同步狀態 */
+/** 右上角：同步狀態，點了開帳號視窗 */
 export function CloudButton() {
   const v = useCloud();
-  const [open, setOpen] = useState<null | 'login' | 'account'>(null);
-  if (!v.enabled || v.auth === 'off') return null;
+  const [open, setOpen] = useState(false);
+  if (!v.enabled || v.auth !== 'in') return null;
 
   let label: string;
   let tone = 'border-line bg-card';
-  if (v.auth === 'loading') label = '☁️ 連線中…';
-  else if (v.auth !== 'in') {
-    label = '☁️ 登入同步';
-    tone = 'border-ink bg-ink text-white';
-  } else if (v.state.phase === 'conflict') {
+  if (v.state.phase === 'conflict') {
     label = '⚠️ 要選擇資料';
     tone = 'border-amber-400 bg-amber-50 text-amber-800';
   } else if (v.state.phase === 'error') {
@@ -33,21 +30,48 @@ export function CloudButton() {
 
   return (
     <>
-      <button
-        className={`rounded-full border px-3 py-1 text-xs transition ${tone}`}
-        onClick={() => setOpen(v.auth === 'in' ? 'account' : 'login')}
-        title={v.auth === 'in' ? `${v.email}・上次同步 ${timeText(v.state.syncedAt)}` : '登入後，換電腦也能拿到自己的班級資料'}
-      >
+      <button className={`rounded-full border px-3 py-1 text-xs transition ${tone}`} onClick={() => setOpen(true)} title={`${v.email}・上次同步 ${timeText(v.state.syncedAt)}`}>
         {label}
       </button>
-      {open === 'login' && <LoginModal onClose={() => setOpen(null)} />}
-      {open === 'account' && <AccountModal onClose={() => setOpen(null)} />}
+      {open && <AccountModal onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-/** 登入：Email＋密碼，或寄驗證碼到信箱 */
-export function LoginModal({ onClose }: { onClose: () => void }) {
+/** 整頁的外框：登入頁、載入中都用這個 */
+export function GateShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center p-6">
+      <div className="card w-full max-w-md">
+        <div className="mb-5 flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand text-xl font-black">導</div>
+          <h1 className="text-2xl font-bold">導師工作台</h1>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** 載入中／連不上 */
+export function GateMessage({ text, retry }: { text: string; retry?: boolean }) {
+  return (
+    <GateShell>
+      <p className="text-sm text-muted">{text}</p>
+      {retry && (
+        <button className="btn-primary mt-4" onClick={() => location.reload()}>
+          重新整理
+        </button>
+      )}
+    </GateShell>
+  );
+}
+
+/**
+ * 登入頁：Email 驗證碼或密碼。
+ * onHold：用驗證碼登入成功後還要問「要不要設密碼」，這段期間請 App 不要切走（hold=true）。
+ */
+export function LoginPage({ onHold }: { onHold: (hold: boolean) => void }) {
   const toast = useToast();
   const [mode, setMode] = useState<'password' | 'code'>('code');
   const [step, setStep] = useState<'form' | 'code' | 'setpw'>('form');
@@ -57,24 +81,32 @@ export function LoginModal({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  const run = async (fn: () => Promise<{ ok: boolean; reason?: string }>, next: () => void) => {
+  const run = async (fn: () => Promise<{ ok: boolean; reason?: string }>, next: () => void, fail?: () => void) => {
     setBusy(true);
     setErr('');
     const r = await fn();
     setBusy(false);
     if (r.ok) next();
-    else setErr(r.reason ?? '發生錯誤');
+    else {
+      fail?.();
+      setErr(r.reason ?? '發生錯誤');
+    }
   };
 
   const loggedIn = () => {
-    toast('登入成功，正在同步資料');
-    onClose();
+    toast('登入成功');
+    onHold(false);
+  };
+  const submitCode = () => {
+    onHold(true); // 要在登入「之前」先說好，不然一登入 App 就會把這頁換掉
+    run(() => verifyCode(email, code), () => setStep('setpw'), () => onHold(false));
   };
 
   return (
-    <Modal title={step === 'setpw' ? '設定密碼（選填）' : '登入導師工作台'} onClose={onClose}>
+    <GateShell>
       {step === 'form' && (
         <>
+          <p className="mb-4 text-sm text-muted">登入後，班級資料會存在你的雲端帳號，換電腦、換瀏覽器登入都拿得到。</p>
           <div className="seg mb-4" role="tablist">
             <button aria-pressed={mode === 'code'} onClick={() => setMode('code')}>
               用 Email 驗證碼
@@ -84,13 +116,23 @@ export function LoginModal({ onClose }: { onClose: () => void }) {
             </button>
           </div>
           <label className="label">Email</label>
-          <input className="input" type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+          <input
+            className="input"
+            type="email"
+            autoFocus
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && mode === 'code' && email.trim() && run(() => sendCode(email), () => setStep('code'))}
+            placeholder="you@example.com"
+          />
           {mode === 'password' && (
             <>
               <label className="label mt-3">密碼</label>
               <input
                 className="input"
                 type="password"
+                autoComplete="current-password"
                 value={pw}
                 onChange={(e) => setPw(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && run(() => signInPassword(email, pw), loggedIn)}
@@ -103,10 +145,7 @@ export function LoginModal({ onClose }: { onClose: () => void }) {
               : '還沒設過密碼的話，請先用驗證碼登入，登入後可以設定密碼。'}
           </p>
           {err && <p className="mt-3 text-sm text-danger">{err}</p>}
-          <div className="mt-5 flex justify-end gap-2">
-            <button className="btn" onClick={onClose}>
-              取消
-            </button>
+          <div className="mt-5 flex justify-end">
             {mode === 'code' ? (
               <button className="btn-primary" disabled={busy || !email.trim()} onClick={() => run(() => sendCode(email), () => setStep('code'))}>
                 {busy ? '寄送中…' : '寄驗證碼'}
@@ -133,22 +172,34 @@ export function LoginModal({ onClose }: { onClose: () => void }) {
             maxLength={10}
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-            onKeyDown={(e) => e.key === 'Enter' && run(() => verifyCode(email, code), () => setStep('setpw'))}
+            onKeyDown={(e) => e.key === 'Enter' && code.length >= 6 && submitCode()}
           />
           {err && <p className="mt-3 text-sm text-danger">{err}</p>}
           <div className="mt-5 flex justify-between gap-2">
-            <button className="text-sm text-muted underline-offset-2 hover:underline" onClick={() => { setStep('form'); setCode(''); setErr(''); }}>
+            <button
+              className="text-sm text-muted underline-offset-2 hover:underline"
+              onClick={() => {
+                setStep('form');
+                setCode('');
+                setErr('');
+              }}
+            >
               ← 換一個 Email／重寄
             </button>
-            <button className="btn-primary" disabled={busy || code.length < 6} onClick={() => run(() => verifyCode(email, code), () => setStep('setpw'))}>
+            <button className="btn-primary" disabled={busy || code.length < 6} onClick={submitCode}>
               {busy ? '確認中…' : '登入'}
             </button>
           </div>
         </>
       )}
 
-      {step === 'setpw' && <SetPasswordForm onDone={loggedIn} skipLabel="先不用，之後再設" />}
-    </Modal>
+      {step === 'setpw' && (
+        <>
+          <h2 className="mb-2 font-bold">設定密碼（選填）</h2>
+          <SetPasswordForm onDone={loggedIn} skipLabel="先不用，之後再設" />
+        </>
+      )}
+    </GateShell>
   );
 }
 
@@ -194,15 +245,15 @@ export function AccountModal({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const [pwOpen, setPwOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [blocked, setBlocked] = useState<null | { reason: string; canForce: boolean }>(null);
   const s = v.state;
 
-  const doLogout = async (clear: boolean) => {
+  const doLogout = async (force = false) => {
     setBusy(true);
-    const r = await logout(clear);
+    const r = await logout(force);
     setBusy(false);
-    if (!r.ok) return toast(r.reason ?? '登出失敗', 'error');
-    toast(clear ? '已登出，這台電腦的資料已清除' : '已登出');
-    onClose();
+    if (!r.ok) return setBlocked({ reason: r.reason ?? '登出失敗', canForce: !!r.canForce });
+    toast('已登出，這台電腦不會留下班級資料');
   };
 
   return (
@@ -241,13 +292,27 @@ export function AccountModal({ onClose }: { onClose: () => void }) {
               {v.hasPw ? '修改密碼' : '設定密碼'}
             </button>
           </div>
-          <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-line pt-4">
-            <button className="btn" disabled={busy} onClick={() => doLogout(false)}>
-              登出
-            </button>
-            <button className="btn-danger" disabled={busy} onClick={() => doLogout(true)} title="學校公用電腦用：登出後這台電腦不會留下學生資料">
-              登出並清除這台電腦的資料
-            </button>
+          <div className="mt-5 border-t border-line pt-4">
+            {blocked && (
+              <div className="mb-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-danger">
+                <p>{blocked.reason}，所以先不登出，以免改動不見。</p>
+                {blocked.canForce && (
+                  <button
+                    className="mt-2 text-xs underline underline-offset-2"
+                    disabled={busy}
+                    onClick={() => confirm('還沒上傳的改動會不見，確定要登出嗎？') && doLogout(true)}
+                  >
+                    仍然登出（放棄還沒上傳的改動）
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-muted">登出時會先把改動傳到雲端，再清掉這台電腦裡的資料。</p>
+              <button className="btn shrink-0" disabled={busy} onClick={() => doLogout()}>
+                {busy ? '上傳中…' : '登出'}
+              </button>
+            </div>
           </div>
         </>
       )}
@@ -286,6 +351,7 @@ export function ConflictLayer() {
     both: '這台電腦和雲端都有還沒合併的改動（可能是兩台電腦同時在用）。',
     first: '這台電腦裡已經有資料，雲端也有一份。',
     otherUser: '這台電腦裡的資料屬於另一個帳號。',
+    unowned: '這台電腦裡有登入之前留下的班級資料（不確定是誰的）。是你的就上傳到你的帳號；不是的話就清掉，從頭開始。',
   }[c.kind];
 
   const choose = async (fn: () => Promise<void>, msg: string) => {

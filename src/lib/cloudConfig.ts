@@ -4,6 +4,6 @@
 // ⚠️ secret / service_role 那一把絕對不能放進來（拿到它的人可以讀寫所有老師的資料）。
 // 兩個都空著＝不開雲端同步，跟以前一樣只存在這台電腦。
 export const CLOUD_CONFIG = {
-  url: '',
-  key: '',
+  url: 'https://czgcgfjgsjdlvnqqaytc.supabase.co',
+  key: 'sb_publishable_U3NdV64_CflNMdLiTEuQ-A_8jkXIepQ',
 };

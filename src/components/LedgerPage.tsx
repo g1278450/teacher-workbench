@@ -11,6 +11,9 @@ import { useToast } from './Toast';
 
 type Range = 'upcoming' | 'week' | 'month' | 'all';
 
+/** 一次替好幾位學生記的紀錄：每筆的 data 裡記著同一事件的全部學生 id */
+export const GROUP_KEY = '_group';
+
 /** 讀取某台帳的全部紀錄 */
 export function useLedger(cls: ClassInfo, module: string) {
   return useLiveQuery(() => db.ledger.where('[classId+module]').equals([cls.id!, module]).toArray(), [cls.id, module]);
@@ -235,7 +238,17 @@ export function LedgerPage({
                         {overdue && <span className="chip ml-1 bg-red-50 text-red-700 no-underline">過期</span>}
                       </td>
                       {config.student !== 'none' && (
-                        <td className="whitespace-nowrap pr-3 font-medium">{e.studentId ? nameOf.get(e.studentId)?.name ?? '（已刪除）' : <span className="text-muted">全班</span>}</td>
+                        <td className="whitespace-nowrap pr-3 font-medium">
+                          {e.studentId ? nameOf.get(e.studentId)?.name ?? '（已刪除）' : <span className="text-muted">全班</span>}
+                          {Array.isArray(e.data[GROUP_KEY]) && (e.data[GROUP_KEY] as number[]).length > 1 && (
+                            <span
+                              className="chip ml-1 bg-paper text-xs font-normal text-muted"
+                              title={`同一事件：${(e.data[GROUP_KEY] as number[]).map((id) => nameOf.get(id)?.name ?? '（已刪除）').join('、')}`}
+                            >
+                              👥 {(e.data[GROUP_KEY] as number[]).length} 人
+                            </span>
+                          )}
+                        </td>
                       )}
                       {tableFields.map((f) => (
                         <td key={f.key} className={`py-2 pr-3 ${f.type === 'checkbox' ? 'text-center' : ''}`}>
@@ -300,9 +313,12 @@ export function LedgerModal({
 }) {
   const toast = useToast();
   const [date, setDate] = useState(entry?.date ?? todayStr());
-  const [studentId, setStudentId] = useState<number | undefined>(
-    entry ? entry.studentId : preset?.studentId ?? (config.student === 'required' ? students[0]?.id : undefined),
-  );
+  // 編輯：只改這一筆（這一位學生）；新增：可以一次選好幾位，每人各存一筆（v0.7.0）
+  const [studentId, setStudentId] = useState<number | undefined>(entry?.studentId);
+  const [picked, setPicked] = useState<number[]>(preset?.studentId ? [preset.studentId] : []);
+  const multi = !entry && config.student !== 'none';
+  const groupIds = entry ? (Array.isArray(entry.data[GROUP_KEY]) ? (entry.data[GROUP_KEY] as number[]) : []) : [];
+  const groupOthers = groupIds.filter((id) => id !== entry?.studentId).map((id) => students.find((s) => s.id === id)?.name ?? '（已刪除）');
   const [data, setData] = useState<Record<string, unknown>>(() => {
     if (entry) return { ...entry.data };
     const init: Record<string, unknown> = {};
@@ -313,14 +329,25 @@ export function LedgerModal({
   const set = (k: string, v: unknown) => setData((d) => ({ ...d, [k]: v }));
 
   const missing = config.fields.filter((f) => f.required && !String(data[f.key] ?? '').trim());
-  const valid = !!date && !missing.length && (config.student !== 'required' || !!studentId);
+  const valid = !!date && !missing.length && (config.student !== 'required' || (multi ? picked.length > 0 : !!studentId));
 
   const save = async () => {
-    if (entry) await db.ledger.update(entry.id!, { date, studentId, data });
-    else await db.ledger.add({ classId: cls.id!, module: config.module, date, studentId, data, createdAt: Date.now() });
-    toast(entry ? '已更新' : '已新增');
+    if (entry) {
+      await db.ledger.update(entry.id!, { date, studentId, data });
+      toast('已更新');
+    } else if (multi && picked.length) {
+      const ids = students.map((s) => s.id!).filter((id) => picked.includes(id)); // 照座號排
+      const now = Date.now();
+      const extra = ids.length > 1 ? { [GROUP_KEY]: ids } : {};
+      await db.ledger.bulkAdd(ids.map((sid) => ({ classId: cls.id!, module: config.module, date, studentId: sid, data: { ...data, ...extra }, createdAt: now })));
+      toast(ids.length > 1 ? `已新增 ${ids.length} 位學生的紀錄` : '已新增');
+    } else {
+      await db.ledger.add({ classId: cls.id!, module: config.module, date, studentId: undefined, data, createdAt: Date.now() });
+      toast('已新增');
+    }
     onClose();
   };
+  const toggle = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   const remove = async () => {
     await db.ledger.delete(entry!.id!);
@@ -377,7 +404,37 @@ export function LedgerModal({
           <label className="label">日期 *</label>
           <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
-        {config.student !== 'none' && (
+        {multi && (
+          <div className="col-span-2">
+            <label className="label">
+              學生{config.student === 'required' ? ' *' : '（選填，不選代表全班）'}
+              <span className="ml-2 font-normal text-muted">可以選好幾位，每位學生都會各存一筆同樣的紀錄</span>
+            </label>
+            <div className="flex max-h-48 flex-wrap gap-1.5 overflow-auto">
+              {students.map((s) => (
+                <button key={s.id} type="button" className="filter-btn" aria-pressed={picked.includes(s.id!)} onClick={() => toggle(s.id!)}>
+                  <span className="mr-1 tabular-nums text-muted">{s.seatNo}</span>
+                  {s.name}
+                </button>
+              ))}
+            </div>
+            <div className="mt-1 text-xs text-muted">
+              {picked.length ? (
+                <>
+                  已選 {picked.length} 位
+                  <button type="button" className="ml-2 underline-offset-2 hover:underline" onClick={() => setPicked([])}>
+                    清除
+                  </button>
+                </>
+              ) : config.student === 'optional' ? (
+                '沒選＝全班／不指定'
+              ) : (
+                '請至少選一位'
+              )}
+            </div>
+          </div>
+        )}
+        {!multi && config.student !== 'none' && (
           <div>
             <label className="label">學生{config.student === 'required' ? ' *' : '（選填，不選代表全班）'}</label>
             <select className="input" value={studentId ?? ''} onChange={(e) => setStudentId(e.target.value ? Number(e.target.value) : undefined)}>
@@ -389,6 +446,11 @@ export function LedgerModal({
               ))}
             </select>
           </div>
+        )}
+        {groupOthers.length > 0 && (
+          <p className="col-span-2 -mt-2 rounded-lg bg-paper px-3 py-2 text-xs text-muted">
+            👥 同一事件還有：{groupOthers.join('、')}。這裡只會改這位學生的這一筆，其他人的紀錄不會跟著變。
+          </p>
         )}
         {config.fields.map((f) => (
           <FieldInput key={f.key} f={f} value={data[f.key]} options={fieldOptions(cls, config.module, f)} onChange={(v) => set(f.key, v)} />

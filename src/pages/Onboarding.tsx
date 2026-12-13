@@ -1,6 +1,5 @@
-import { useRef, useState } from 'react';
-import { LoginModal } from '../components/Cloud';
-import { useCloud } from '../lib/sync';
+import { useRef } from 'react';
+import { logout, useCloud } from '../lib/sync';
 import { db } from '../db';
 import { ClassForm, useClassDraft } from '../components/ClassForm';
 import { importBackup } from '../lib/backup';
@@ -13,7 +12,6 @@ export function Onboarding({ onCreated }: { onCreated: (id: number) => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
   const cloud = useCloud();
-  const [loginOpen, setLoginOpen] = useState(false);
 
   const create = async () => {
     const id = await db.classes.add({ ...draft, name: draft.name.trim(), createdAt: Date.now() });
@@ -41,16 +39,10 @@ export function Onboarding({ onCreated }: { onCreated: (id: number) => void }) {
         </div>
         {cloud.enabled ? (
           <div className="mb-6 flex items-center justify-between gap-3 rounded-xl bg-paper px-4 py-3 text-sm">
-            <span className="text-muted">
-              {cloud.auth === 'in' && cloud.state.phase === 'syncing'
-                ? '正在從雲端取回你的資料…'
-                : cloud.auth === 'in' ? `已登入 ${cloud.email}，雲端還沒有班級資料，先建立一個吧。` : '已經在別台電腦用過？登入就能拿回你的班級資料。'}
-            </span>
-            {cloud.auth !== 'in' && (
-              <button className="btn-primary shrink-0" onClick={() => setLoginOpen(true)}>
-                ☁️ 登入
-              </button>
-            )}
+            <span className="text-muted">已登入 {cloud.email}，雲端還沒有班級資料，先建立你帶的班級吧。</span>
+            <button className="shrink-0 text-xs text-muted underline-offset-2 hover:underline" onClick={() => void logout()}>
+              換帳號
+            </button>
           </div>
         ) : (
           <p className="mb-6 text-sm text-muted">先建立你帶的班級。所有資料只存在這台電腦，不會上傳到任何地方。</p>
@@ -71,7 +63,6 @@ export function Onboarding({ onCreated }: { onCreated: (id: number) => void }) {
         </div>
         <input ref={fileRef} type="file" accept=".json" hidden onChange={(e) => restore(e.target.files?.[0])} />
       </div>
-      {loginOpen && <LoginModal onClose={() => setLoginOpen(false)} />}
     </div>
   );
 }
