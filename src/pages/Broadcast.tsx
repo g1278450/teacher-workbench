@@ -120,9 +120,10 @@ export function Broadcast({ cls }: { cls: ClassInfo }) {
               <button
                 key={c.id}
                 onClick={() => setCmdId(c.id)}
-                className={`rounded-full border px-4 py-2 text-base transition ${c.id === command.id ? 'border-ink bg-ink text-white' : 'border-line bg-card hover:border-ink/40'}`}
+                title={c.text}
+                className={`max-w-xs truncate rounded-full border px-4 py-2 text-base transition ${c.id === command.id ? 'border-ink bg-ink text-white' : 'border-line bg-card hover:border-ink/40'}`}
               >
-                {c.text}
+                {c.text.replace(/\s*\n\s*/g, ' ')}
                 {c.audio && <span className="ml-1 text-xs opacity-70">🎙</span>}
               </button>
             ))}
@@ -232,7 +233,13 @@ export function Broadcast({ cls }: { cls: ClassInfo }) {
             ) : (
               <div className="mt-3 text-3xl font-bold text-muted">全班</div>
             )}
-            {calling.command.id !== NAME_ONLY && <div className="mt-4 inline-block rounded-2xl bg-brand px-6 py-2 text-5xl font-bold">{calling.command.text}</div>}
+            {calling.command.id !== NAME_ONLY && (
+              <div
+                className={`mt-4 inline-block max-h-[55vh] overflow-y-auto whitespace-pre-wrap break-words rounded-2xl bg-brand px-6 py-2 font-bold leading-snug ${cmdSize(calling.command.text)} ${calling.command.text.length > 20 ? 'text-left' : ''}`}
+              >
+                {calling.command.text}
+              </div>
+            )}
             <div className="mt-6 text-xs text-muted">點一下或按 Esc 停止</div>
           </div>
         </div>
@@ -242,6 +249,15 @@ export function Broadcast({ cls }: { cls: ClassInfo }) {
       {modal === 'readings' && <ReadingsModal students={students} data={data} onSave={save} prefs={prefs} onClose={() => setModal(null)} />}
     </div>
   );
+}
+
+/** 文字框高度跟著字數長 */
+const rowsFor = (t: string) => Math.min(6, Math.max(1, t.split('\n').length, Math.ceil(t.length / 28)));
+
+/** 全螢幕顯示時，口令越長字越小 */
+function cmdSize(t: string) {
+  const n = t.length;
+  return n <= 8 ? 'text-5xl' : n <= 20 ? 'text-4xl' : n <= 50 ? 'text-3xl' : n <= 120 ? 'text-2xl' : 'text-xl';
 }
 
 /** 編輯口令：改字、錄自己的聲音、新增刪除 */
@@ -260,7 +276,12 @@ function CommandEditor({ data, onSave, prefs }: { data: BroadcastData; onSave: (
       {data.commands.map((c) =>
         c.id === NAME_ONLY ? null : (
           <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line px-3 py-2">
-            <input className="input w-48 py-1" defaultValue={c.text} onBlur={(e) => e.target.value.trim() && e.target.value !== c.text && setCmd(c.id, { text: e.target.value.trim() })} />
+            <textarea
+              className="input min-w-[12rem] flex-1 resize-y py-1 leading-relaxed"
+              rows={rowsFor(c.text)}
+              defaultValue={c.text}
+              onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== c.text && setCmd(c.id, { text: e.target.value.trim() })}
+            />
             <button className="btn py-1 text-xs" onClick={() => (c.audio ? previewClip(c.audio, prefs) : preview(c.text, prefs))}>
               ▶ 試聽
             </button>
@@ -270,7 +291,6 @@ function CommandEditor({ data, onSave, prefs }: { data: BroadcastData; onSave: (
                 刪掉錄音，改回電腦語音
               </button>
             )}
-            <span className="flex-1" />
             <button
               className="text-xs text-muted hover:text-danger"
               onClick={() => confirm(`刪除口令「${c.text}」？`) && onSave({ ...data, commands: data.commands.filter((x) => x.id !== c.id) })}
@@ -280,13 +300,27 @@ function CommandEditor({ data, onSave, prefs }: { data: BroadcastData; onSave: (
           </div>
         ),
       )}
-      <div className="flex gap-2 pt-1">
-        <input className="input w-48 py-1" placeholder="新增口令，例如：請交作業" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
-        <button className="btn py-1" disabled={!text.trim()} onClick={add}>
+      <div className="flex items-start gap-2 pt-1">
+        <textarea
+          className="input flex-1 resize-y py-1 leading-relaxed"
+          rows={rowsFor(text)}
+          placeholder="新增口令，例如：請交作業。長一點的公告也可以，Shift＋Enter 換行"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+        <button className="btn shrink-0 py-1" disabled={!text.trim()} onClick={add}>
           ＋ 新增
         </button>
       </div>
-      <p className="pt-1 text-xs text-muted">🎙 錄自己的聲音後，廣播時這個口令會播你的錄音（每段最多 {RECORD_MAX_MS / 1000} 秒）。名字一律用電腦語音念。</p>
+      <p className="pt-1 text-xs text-muted">
+        長的公告會分段念完，不會念到一半停掉。🎙 錄自己的聲音後，廣播時這個口令會播你的錄音（每段最多 {RECORD_MAX_MS / 1000} 秒）。名字一律用電腦語音念。
+      </p>
     </div>
   );
 }

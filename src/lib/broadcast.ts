@@ -227,7 +227,35 @@ function pickVoice(uri: string) {
   return all.find((v) => v.voiceURI === uri) ?? all.find(isTaiwan) ?? all.find((v) => /^zh/i.test(v.lang)) ?? null;
 }
 
-function speak(text: string, p: VoicePrefs): Promise<void> {
+/** 長句子切成小段：Chrome 一次念太久（約 15 秒）會自己停掉，所以照標點切，每段最多約 40 字 */
+export function splitSpeech(text: string, max = 40): string[] {
+  const parts = text.replace(/\s*\n+\s*/g, '。').match(/[^。！？!?；;，,、]+[。！？!?；;，,、]*/g) ?? [text];
+  const out: string[] = [];
+  let cur = '';
+  for (const raw of parts) {
+    let p = raw.trim();
+    if (!p) continue;
+    while (p.length > max) {
+      if (cur) out.push(cur), (cur = '');
+      out.push(p.slice(0, max));
+      p = p.slice(max);
+    }
+    if ((cur + p).length > max) out.push(cur), (cur = p);
+    else cur += p;
+  }
+  if (cur) out.push(cur);
+  return out.filter((s) => s.trim());
+}
+
+/** 念一段文字（長的會分段念）；廣播被打斷就不再念下一段 */
+async function speak(text: string, p: VoicePrefs, alive: () => boolean = () => true): Promise<void> {
+  for (const seg of splitSpeech(text)) {
+    if (!alive()) return;
+    await speakOne(seg, p);
+  }
+}
+
+function speakOne(text: string, p: VoicePrefs): Promise<void> {
   return new Promise((res) => {
     if (!speechOk() || !text.trim()) return res();
     const u = new SpeechSynthesisUtterance(text);
@@ -331,7 +359,7 @@ export async function announce(call: Call, p: VoicePrefs): Promise<boolean> {
     // 好幾位：「1號，王小明、2號，陳小華」→ 用頓號串起來（只叫座號時：「1號、2號」）
     const line = call.people.map((x) => callLine(p.callMode, x.seatNo, x.name, x.given)).join('、');
     for (let i = 0; i < p.repeat; i++) {
-      await speak(line, p);
+      await speak(line, p, alive);
       if (!alive()) return false;
       await wait(250);
     }
@@ -339,7 +367,7 @@ export async function announce(call: Call, p: VoicePrefs): Promise<boolean> {
   const cmd = call.command;
   if (cmd && cmd.id !== NAME_ONLY) {
     if (cmd.audio) await playClip(cmd.audio, p.volume);
-    else await speak(cmd.text, p);
+    else await speak(cmd.text, p, alive);
   }
   return alive();
 }
@@ -347,8 +375,9 @@ export async function announce(call: Call, p: VoicePrefs): Promise<boolean> {
 /** 試聽一段文字（設定念法、選語音時用） */
 export async function preview(text: string, p: VoicePrefs) {
   stopBroadcast();
+  const my = ++token;
   await wait(60);
-  await speak(text, p);
+  await speak(text, p, () => my === token);
 }
 export async function previewClip(src: string, p: VoicePrefs) {
   stopBroadcast();
@@ -356,7 +385,7 @@ export async function previewClip(src: string, p: VoicePrefs) {
 }
 
 // ───── 錄音 ─────
-export const RECORD_MAX_MS = 5000;
+export const RECORD_MAX_MS = 15000;
 
 export function recordUnavailable(): string | null {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return '這個瀏覽器不支援錄音，請改用 Chrome 或 Edge';
@@ -364,7 +393,7 @@ export function recordUnavailable(): string | null {
   return null;
 }
 
-/** 開始錄音；呼叫 stop() 或滿 5 秒時結束，回傳 data URL */
+/** 開始錄音；呼叫 stop() 或時間到（RECORD_MAX_MS）時結束，回傳 data URL */
 export async function startRecording(): Promise<{ stop: () => void; result: Promise<string> }> {
   let stream: MediaStream;
   try {
