@@ -1,4 +1,5 @@
-import { NAV, type PageKey } from '../nav';
+import type { PageKey } from '../nav';
+import { arrangeNav, useNavPrefs } from '../lib/navPrefs';
 import { Icon } from './Icon';
 import { useFx } from '../fx/settings';
 import { ChristmasLights, MiniHat } from '../fx/Decor';
@@ -28,6 +29,7 @@ function SidebarMascot({ cls }: { cls: ClassInfo }) {
 export function Sidebar({ cls, page, onNavigate }: { cls: ClassInfo; page: PageKey; onNavigate: (p: PageKey) => void }) {
   const { season, motion } = useFx();
   const cloud = useCloud();
+  const [navPrefs] = useNavPrefs();
   const xmas = season === 'christmas';
   return (
     <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-line bg-card/60 px-3 py-5">
@@ -47,7 +49,7 @@ export function Sidebar({ cls, page, onNavigate }: { cls: ClassInfo; page: PageK
       </div>
 
       <nav className="flex-1 space-y-4 overflow-y-auto">
-        {NAV.map((g, gi) => (
+        {arrangeNav(navPrefs).map((g, gi) => (
           <div key={gi} className={g.group ? '' : gi > 0 ? 'border-t border-line pt-3' : ''}>
             {g.group && <div className="mb-1 px-3 text-xs text-muted">{g.group}</div>}
             {g.items.map((item) => {
@@ -75,7 +77,7 @@ export function Sidebar({ cls, page, onNavigate }: { cls: ClassInfo; page: PageK
         className="mt-2 px-2 text-[11px] leading-relaxed text-muted"
         title={cloud.auth === 'in' ? `資料會自動同步到 ${cloud.email} 的雲端帳號` : '學生資料只存在這台電腦的瀏覽器裡，記得定期到「設定與資料」備份'}
       >
-        v0.14.0・{cloud.auth === 'in' ? '雲端同步中' : '資料只存在這台電腦'}
+        v0.14.1・{cloud.auth === 'in' ? '雲端同步中' : '資料只存在這台電腦'}
       </p>
     </aside>
   );

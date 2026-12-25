@@ -10,6 +10,8 @@ import { clearAllData, exportBackup, importBackup } from '../lib/backup';
 import { useBackupStatus } from '../lib/backupStatus';
 import { useCloud } from '../lib/sync';
 import { CloudButton } from '../components/Cloud';
+import { NAV, type PageKey } from '../nav';
+import { LOCKED, useNavPrefs } from '../lib/navPrefs';
 
 export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass: (id: number | null) => void }) {
   const toast = useToast();
@@ -135,6 +137,8 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
           ))}
         </ul>
       </section>
+
+      <NavCustomizer />
 
       <section className="card">
         <h2 className="mb-1 font-bold">選項範本</h2>
@@ -344,6 +348,61 @@ export function Settings({ cls, onSwitchClass }: { cls: ClassInfo; onSwitchClass
         </Modal>
       )}
     </div>
+  );
+}
+
+/** 選單顯示（v0.14.1）：勾選要顯示的功能，⭐ 常用的放到最上面；只存在這台電腦 */
+function NavCustomizer() {
+  const [p, save] = useNavPrefs();
+  const hidden = new Set(p.hidden);
+  const fav = new Set(p.fav);
+  const toggleShow = (k: PageKey) =>
+    save(hidden.has(k) ? { ...p, hidden: p.hidden.filter((x) => x !== k) } : { hidden: [...p.hidden, k], fav: p.fav.filter((x) => x !== k) });
+  const toggleFav = (k: PageKey) =>
+    save(fav.has(k) ? { ...p, fav: p.fav.filter((x) => x !== k) } : { hidden: p.hidden.filter((x) => x !== k), fav: [...p.fav, k] });
+  const changed = p.hidden.length > 0 || p.fav.length > 0;
+  return (
+    <section className="card">
+      <div className="mb-1 flex items-center justify-between">
+        <h2 className="font-bold">選單顯示</h2>
+        <button className="text-sm text-muted underline-offset-2 hover:underline disabled:opacity-40" disabled={!changed} onClick={() => save({ hidden: [], fav: [] })}>
+          恢復預設
+        </button>
+      </div>
+      <p className="mb-4 text-xs text-muted">
+        取消勾選＝從左邊選單藏起來（資料不會刪掉，勾回來就看得到）；按 ⭐ 會放到最上面的「常用」。這個設定只存在這台電腦，學校和家裡可以設得不一樣。
+      </p>
+      <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+        {NAV.filter((g) => g.group).map((g) => (
+          <div key={g.group}>
+            <div className="mb-1 text-xs text-muted">{g.group}</div>
+            {g.items.map((it) => {
+              const locked = LOCKED.includes(it.key);
+              const shown = !hidden.has(it.key);
+              return (
+                <div key={it.key} className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-paper">
+                  <label className={`flex flex-1 cursor-pointer items-center gap-2 text-sm ${shown ? '' : 'text-muted line-through'}`}>
+                    <input type="checkbox" checked={shown} disabled={locked} onChange={() => toggleShow(it.key)} />
+                    {it.label}
+                  </label>
+                  <button
+                    className={`text-base transition ${fav.has(it.key) ? '' : 'opacity-25 grayscale hover:opacity-60'}`}
+                    onClick={() => toggleFav(it.key)}
+                    title={fav.has(it.key) ? '從常用移除' : '加到常用'}
+                    aria-label={fav.has(it.key) ? `把${it.label}從常用移除` : `把${it.label}加到常用`}
+                  >
+                    ⭐
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      {p.fav.length > 1 && (
+        <p className="mt-3 text-xs text-muted">常用的順序：{p.fav.map((k) => NAV.flatMap((g) => g.items).find((i) => i.key === k)?.label).filter(Boolean).join(' → ')}（照加入的先後）</p>
+      )}
+    </section>
   );
 }
 
