@@ -283,7 +283,8 @@ function audioCtx() {
   if (ctx.state === 'suspended') void ctx.resume();
   return ctx;
 }
-function chime(volume: number): Promise<void> {
+/** 叮咚（課堂工具箱的計時器也用） */
+export function chime(volume: number): Promise<void> {
   const c = audioCtx();
   const t0 = c.currentTime + 0.02;
   // 兩個音：叮（E5）咚（C5），加一點泛音讓它像校園廣播的鐘聲

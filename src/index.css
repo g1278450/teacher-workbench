@@ -144,3 +144,7 @@ html.calm .fx-anim, html.calm .glow, html.calm .shine-text, html.calm .bulb { an
 @media (prefers-reduced-motion: reduce) {
   .fx-anim, .glow, .shine-text, .bulb { animation: none !important; }
 }
+
+/* 課堂工具箱（v0.14.0） */
+@keyframes pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes tooloud { 0%, 100% { background-color: rgb(254 226 226); } 50% { background-color: rgb(252 165 165); } }

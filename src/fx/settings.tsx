@@ -7,6 +7,7 @@ import { CelebrateLayer } from './Celebrate';
 import { PirateLayer } from './Pirate';
 import { ClickBurstLayer } from './ClickBurst';
 import { SantaLayer } from './Santa';
+import { CarolPlayer } from './CarolPlayer';
 import { zodiacOf, type Zodiac } from '../lib/zodiac';
 
 export type ThemeChoice = 'auto' | 'default' | 'christmas';
@@ -77,6 +78,7 @@ export function FxProvider({ children }: { children: ReactNode }) {
         {season === 'christmas' && <WarmGlow />}
         {season === 'christmas' && motion && <Snowfall />}
         {season === 'christmas' && motion && <SantaLayer />}
+        {season === 'christmas' && <CarolPlayer motion={motion} />}
         <div className="relative z-10">{children}</div>
         {motion && <ClickBurstLayer />}
         {motion && <CelebrateLayer />}

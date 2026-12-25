@@ -71,6 +71,17 @@ export type PlusSound = keyof typeof PLUS_SOUNDS;
 export type MinusSound = keyof typeof MINUS_SOUNDS;
 
 export const sfx = {
+  /** 抽籤轉盤／跳名字的「喀」：短促的木頭聲 */
+  tick: safe(() => {
+    tone(1400, 0, 0.035, 0.12, 'square', 700);
+    noise(0, 0.02, 0.08, 3000);
+  }),
+  /** 抽籤揭曉：小鼓滾奏後「鏘～」 */
+  tada: safe(() => {
+    for (let i = 0; i < 6; i++) noise(i * 0.045, 0.05, 0.12 + i * 0.02, 1800);
+    [523.25, 659.25, 783.99, 1046.5].forEach((f) => tone(f, 0.3, 0.9, 0.09, 'triangle'));
+    tone(1568, 0.3, 0.5, 0.05, 'sine');
+  }),
   /** 集滿 5 個印章升級：往上爬的琶音 */
   levelUp: safe(() => [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => tone(f, i * 0.09, 0.5, 0.15, 'triangle'))),
   /** 換獎勵：收銀機感的兩聲 */

@@ -7,6 +7,7 @@ export type PageKey =
   | 'points'
   | 'seating'
   | 'broadcast'
+  | 'tools'
   | 'daily'
   | 'assistant'
   | 'schedule'
@@ -44,6 +45,7 @@ export const NAV: { group?: string; items: NavItem[] }[] = [
       { key: 'points', label: '榮譽榜', icon: 'discipline', ready: true },
       { key: 'seating', label: '座位安排', icon: 'seat', ready: true },
       { key: 'broadcast', label: '廣播點名', icon: 'megaphone', ready: true },
+      { key: 'tools', label: '課堂工具箱', icon: 'toolbox', ready: true },
       { key: 'daily', label: '每日一學', icon: 'book', ready: true },
       { key: 'assistant', label: 'AI 小幫手', icon: 'sparkles', ready: true },
       { key: 'schedule', label: '行程安排', icon: 'calendar', ready: true },
