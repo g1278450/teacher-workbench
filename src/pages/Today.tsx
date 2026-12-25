@@ -9,19 +9,30 @@ import { greeting, semesterWeek, weekdayName } from '../lib/date';
 import { useDashboard } from '../lib/dashboard';
 import { Icon } from '../components/Icon';
 import { BackupReminder } from '../components/BackupReminder';
-import type { PageKey } from '../nav';
+import { findNav, type PageKey } from '../nav';
+import { useNavPrefs } from '../lib/navPrefs';
 import { DailyHomeCard } from './Daily';
 
-const QUICK: { label: string; icon: string; go: PageKey }[] = [
+const DEFAULT_QUICK: { label: string; icon: string; go: PageKey }[] = [
   { label: '點名', icon: 'leave', go: 'attendance' },
   { label: '登記作業', icon: 'homework', go: 'homework' },
-  { label: '記積分', icon: 'discipline', go: 'points' },
-  { label: '錄成績', icon: 'scores', go: 'scores' },
-  { label: '記談話', icon: 'talks', go: 'talks' },
+  { label: '榮譽榜', icon: 'discipline', go: 'points' },
+  { label: '聯絡簿', icon: 'notebook', go: 'contactbook' },
+  { label: '工具箱', icon: 'toolbox', go: 'tools' },
+  { label: '廣播', icon: 'megaphone', go: 'broadcast' },
   { label: '聯絡家長', icon: 'parents', go: 'parents' },
   { label: '新增行程', icon: 'calendar', go: 'schedule' },
-  { label: '工作留痕', icon: 'worklog', go: 'worklog' },
 ];
+
+/** 快捷入口：有設定 ⭐ 常用就用常用的（最多 8 個），沒有就用預設 */
+function quickItems(fav: PageKey[], hidden: PageKey[]) {
+  const favs = fav
+    .filter((k) => !hidden.includes(k))
+    .map((k) => findNav(k))
+    .filter((i): i is NonNullable<typeof i> => !!i)
+    .map((i) => ({ label: i.label, icon: i.icon, go: i.key }));
+  return favs.length ? favs.slice(0, 8) : DEFAULT_QUICK.filter((q) => !hidden.includes(q.go));
+}
 
 /** 今天的事全部做完：放一次金光（一天只放一次） */
 function AllDoneCelebration({ done, today }: { done: boolean; today: string }) {
@@ -42,6 +53,7 @@ function AllDoneCelebration({ done, today }: { done: boolean; today: string }) {
 export function Today({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: PageKey) => void }) {
   const { season } = useFx();
   const d = useDashboard(cls);
+  const [navPrefs] = useNavPrefs();
   if (!d) return null;
   const { now, today, students, att, hw, recentHwIds, plus, minus, points, contacts, lastExam, ranked, examAvg, watch, lessons, current, next, isSchoolDay, todos, pending } = d;
   const week = semesterWeek(cls.startDate, now);
@@ -195,7 +207,7 @@ export function Today({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: Pag
           <div className="card">
             <div className="mb-3 font-bold">快捷入口</div>
             <div className="grid grid-cols-8 gap-2">
-              {QUICK.map((q) => (
+              {quickItems(navPrefs.fav, navPrefs.hidden).map((q) => (
                 <button key={q.label} onClick={() => onNavigate(q.go)} className="flex flex-col items-center gap-1.5 rounded-xl py-2 text-sm transition hover:bg-brand-soft/50">
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft">
                     <Icon name={q.icon} size={18} />
