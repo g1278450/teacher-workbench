@@ -172,3 +172,8 @@ html.calm .fx-anim, html.calm .glow, html.calm .shine-text, html.calm .bulb { an
 /* 課堂工具箱（v0.14.0） */
 @keyframes pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
 @keyframes tooloud { 0%, 100% { background-color: rgb(254 226 226); } 50% { background-color: rgb(252 165 165); } }
+
+/* 新年新希望（v0.15.3）：許願牆的卡片慢慢上下飄 */
+.wish-float { animation: wish-float 6s ease-in-out infinite alternate; }
+@keyframes wish-float { from { transform: translateY(-6px) rotate(-0.6deg); } to { transform: translateY(6px) rotate(0.6deg); } }
+html.calm .wish-float { animation: none; }

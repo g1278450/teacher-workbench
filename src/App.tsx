@@ -27,6 +27,7 @@ import { Seating } from './pages/Seating';
 import { Notes } from './pages/Notes';
 import { Broadcast } from './pages/Broadcast';
 import { Tools } from './pages/Tools';
+import { Wishes } from './pages/Wishes';
 import { ContactBook } from './pages/ContactBook';
 import { Daily } from './pages/Daily';
 import { Assistant } from './pages/Assistant';
@@ -144,6 +145,9 @@ export default function App() {
       break;
     case 'daily':
       content = <Daily key={cls.id} cls={cls} />;
+      break;
+    case 'wishes':
+      content = <Wishes key={cls.id} cls={cls} />;
       break;
     case 'notes':
       content = <Notes cls={cls} />;

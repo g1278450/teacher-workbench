@@ -13,6 +13,7 @@ export type PageKey =
   | 'assistant'
   | 'schedule'
   | 'roster'
+  | 'wishes'
   | 'profiles'
   | 'scores'
   | 'comments'
@@ -58,6 +59,7 @@ export const NAV: { group?: string; items: NavItem[] }[] = [
     group: '學生與成績',
     items: [
       { key: 'profiles', label: '學生檔案', icon: 'profile', ready: true },
+      { key: 'wishes', label: '新年新希望', icon: 'star', ready: true },
       { key: 'scores', label: '成績分析', icon: 'scores', ready: true },
       { key: 'comments', label: '期末評語', icon: 'comments', ready: true },
       { key: 'import', label: '匯入 Excel', icon: 'upload', ready: true },
