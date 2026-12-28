@@ -5,7 +5,7 @@ import { addDays, mondayOf, todayStr } from './date';
 import { attendanceRate, consecutiveMissing, homeworkSubmitRate, ROLL_MODULE } from './stats';
 import { buildRows, compareRanks } from './scores';
 import { dayLessons, getTimetable, nowAndNext } from './timetable';
-import { daysToChristmas, zodiacOf } from './zodiac';
+import { daysToChristmas, daysToNewYear, greetingYear, zodiacOf } from './zodiac';
 import type { PageKey } from '../nav';
 
 export type Watch = { s: Student; reasons: string[] };
@@ -109,7 +109,9 @@ export function useDashboard(cls: ClassInfo) {
 export type Dashboard = NonNullable<ReturnType<typeof useDashboard>>;
 
 /** 吉祥物要說的話 */
-export function mascotLines(d: Dashboard, xmas: boolean): string[] {
+export function mascotLines(d: Dashboard, season: 'default' | 'christmas' | 'newyear'): string[] {
+  const xmas = season === 'christmas';
+  const toNy = daysToNewYear(d.now);
   const toXmas = daysToChristmas(d.now);
   const z = zodiacOf(d.now);
   const nextLesson = d.next >= 0 ? d.lessons.find((l) => l.index === d.next) : undefined;
@@ -119,7 +121,10 @@ export function mascotLines(d: Dashboard, xmas: boolean): string[] {
     d.pending ? `今天還有 ${d.pending} 件事，一起加油！` : '今天的事都做完了，辛苦了！',
     d.watch.length ? `有 ${d.watch.length} 位同學值得多關心一下` : '',
     nextLesson ? `下一節是${nextLesson.cell!.subject}` : '',
-    xmas ? (toXmas ? `離聖誕節還有 ${toXmas} 天 🎄` : '聖誕快樂！今天也別忘了照顧自己 🎁') : '',
+    xmas && toXmas <= 25 ? (toXmas ? `離聖誕節還有 ${toXmas} 天 🎄` : '聖誕快樂！今天也別忘了照顧自己 🎁') : '',
+    xmas && toXmas > 25 ? `再 ${toNy} 天就跨年囉 🎆` : '',
+    season === 'newyear' ? (toNy === 1 ? '今晚就跨年了，一起倒數吧 🎆' : `${greetingYear(d.now)} 新年快樂！新的一年也一起加油 🎉`) : '',
+    season === 'newyear' ? '點右下角的 🎆 可以放煙火喔' : '',
     `${z}年行大運，${z === '馬' ? '馬到成功' : z === '羊' ? '三羊開泰' : '萬事如意'}！`,
   ].filter(Boolean);
 }

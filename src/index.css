@@ -74,6 +74,30 @@ body {
 [data-season='christmas'] .seg > button[aria-pressed='true'],
 [data-season='christmas'] .filter-btn[aria-pressed='true'] { background: rgb(var(--xmas-green)); border-color: rgb(var(--xmas-green)); }
 
+/* 新年主題（v0.15.1）：金色＋喜氣紅 */
+[data-season='newyear'] {
+  --brand: 240 185 50;
+  --brand-soft: 253 238 200;
+  --paper: 252 247 238;
+  --ny-red: 196 40 48;
+  --ny-gold: 184 134 11;
+}
+[data-season='newyear'] .btn-primary { background: rgb(var(--ny-red)); border-color: rgb(var(--ny-red)); }
+[data-season='newyear'] .btn-primary:hover { background: rgb(var(--ny-red) / 0.88); }
+[data-season='newyear'] .nav-active { background: rgb(var(--ny-red)); }
+[data-season='newyear'] .seg > button[aria-pressed='true'],
+[data-season='newyear'] .filter-btn[aria-pressed='true'] { background: rgb(var(--ny-gold)); border-color: rgb(var(--ny-gold)); }
+.glow.ny1 { background: #e0303a; top: -28vmax; right: -12vmax; animation: drift1 28s ease-in-out infinite alternate; }
+.glow.ny2 { background: #f0b429; bottom: -32vmax; left: -14vmax; opacity: 0.16; animation: drift2 34s ease-in-out infinite alternate; }
+.lantern { position: absolute; bottom: -60px; font-size: 28px; opacity: 0.45; animation: lantern-up linear infinite; }
+@keyframes lantern-up {
+  0% { transform: translate(0, 0) rotate(-4deg); opacity: 0; }
+  10% { opacity: 0.45; }
+  50% { transform: translate(30px, -55vh) rotate(4deg); }
+  90% { opacity: 0.45; }
+  100% { transform: translate(-10px, -115vh) rotate(-3deg); opacity: 0; }
+}
+
 /* 紅綠暖光：三團模糊的光慢慢飄（米白底上要很淡） */
 .glow { position: absolute; width: 55vmax; height: 55vmax; border-radius: 50%; filter: blur(110px); opacity: 0.13; }
 .glow.g1 { background: #e2453c; top: -28vmax; right: -12vmax; animation: drift1 28s ease-in-out infinite alternate; }

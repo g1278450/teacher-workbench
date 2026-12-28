@@ -14,7 +14,7 @@ const THEMES: { v: Theme; label: string; color: string }[] = [
   { v: 'sky', label: '天空', color: '#60a5fa' },
 ];
 
-/** 主題（自動／一般／聖誕）和動畫開關 */
+/** 主題（自動／一般／聖誕／新年）和動畫開關 */
 function FxControls() {
   const { choice, setChoice, season, motionPref, setMotionPref, mascotChoice, setMascotChoice, mascot } = useFx();
   return (
@@ -24,11 +24,12 @@ function FxControls() {
         value={choice}
         onChange={(e) => setChoice(e.target.value as ThemeChoice)}
         aria-label="主題"
-        title="自動：12 月自動切換成聖誕主題"
+        title="自動：12/1–12/30 聖誕主題，12/31–1/10 新年主題"
       >
-        <option value="auto">🗓 自動（{season === 'christmas' ? '聖誕' : '一般'}）</option>
+        <option value="auto">🗓 自動（{season === 'christmas' ? '聖誕' : season === 'newyear' ? '新年' : '一般'}）</option>
         <option value="default">一般主題</option>
         <option value="christmas">🎄 聖誕主題</option>
+        <option value="newyear">🎆 新年主題</option>
       </select>
       <select
         className="cursor-pointer rounded-full border border-line bg-card px-2 py-1 text-sm outline-none"

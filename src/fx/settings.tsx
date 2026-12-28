@@ -8,18 +8,22 @@ import { PirateLayer } from './Pirate';
 import { ClickBurstLayer } from './ClickBurst';
 import { SantaLayer } from './Santa';
 import { CarolPlayer } from './CarolPlayer';
+import { FireworksLayer, NewYearButton, NewYearGlow } from './Fireworks';
 import { zodiacOf, type Zodiac } from '../lib/zodiac';
 
-export type ThemeChoice = 'auto' | 'default' | 'christmas';
+export type ThemeChoice = 'auto' | 'default' | 'christmas' | 'newyear';
 /** 目前畫好的吉祥物；其他生肖還沒畫的先用小馬 */
 export type MascotKind = '馬' | '羊';
 export type MascotChoice = 'auto' | MascotKind;
 const DRAWN: MascotKind[] = ['馬', '羊'];
-export type Season = 'default' | 'christmas';
+export type Season = 'default' | 'christmas' | 'newyear';
 
-/** 自動模式：12/1–12/26 是聖誕 */
+/** 自動模式：12/1–12/30 是聖誕，12/31–1/10 是新年 */
 export function autoSeason(d = new Date()): Season {
-  return d.getMonth() === 11 && d.getDate() <= 26 ? 'christmas' : 'default';
+  const m = d.getMonth(), day = d.getDate();
+  if (m === 11) return day <= 30 ? 'christmas' : 'newyear';
+  if (m === 0 && day <= 10) return 'newyear';
+  return 'default';
 }
 
 interface FxCtx {
@@ -79,9 +83,12 @@ export function FxProvider({ children }: { children: ReactNode }) {
         {season === 'christmas' && motion && <Snowfall />}
         {season === 'christmas' && motion && <SantaLayer />}
         {season === 'christmas' && <CarolPlayer motion={motion} />}
+        {season === 'newyear' && <NewYearGlow motion={motion} />}
+        {season === 'newyear' && <NewYearButton />}
         <div className="relative z-10">{children}</div>
         {motion && <ClickBurstLayer />}
         {motion && <CelebrateLayer />}
+        <FireworksLayer auto={season === 'newyear' && motion} />
         <PirateLayer motionOn={motion} />
       </MotionConfig>
     </Ctx.Provider>

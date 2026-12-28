@@ -34,3 +34,15 @@ export function daysToChristmas(d = new Date()) {
   if (today > xmas) xmas = new Date(d.getFullYear() + 1, 11, 25);
   return Math.round((xmas.getTime() - today.getTime()) / 86400000);
 }
+
+/** 離跨年（明年 1/1）還有幾天；12/31 是 1 */
+export function daysToNewYear(d = new Date()) {
+  const today = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const ny = new Date(d.getFullYear() + 1, 0, 1);
+  return Math.round((ny.getTime() - today.getTime()) / 86400000);
+}
+
+/** 新年快樂要說哪一年：12 月說明年，1 月說今年 */
+export function greetingYear(d = new Date()) {
+  return d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear();
+}

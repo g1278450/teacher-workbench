@@ -97,6 +97,23 @@ export const sfx = {
       [1046.5, 1.0],
     ].forEach(([f, at]) => tone(f, at, 0.6, 0.15, 'sawtooth')),
   ),
+  /** 煙火升空：細細往上的哨音 */
+  fwLaunch: safe(() => {
+    tone(500 + Math.random() * 200, 0, 0.9, 0.025, 'sine', 1800 + Math.random() * 600);
+    noise(0, 0.5, 0.03, 2500);
+  }),
+  /** 煙火炸開：低沉的「碰」；size 0.5–1.5 */
+  fwBoom: (size = 1) =>
+    safe(() => {
+      noise(0, 0.9 * size, 0.32 * Math.min(size, 1.2), 380);
+      tone(95, 0, 0.6, 0.22 * Math.min(size, 1.2), 'sine', 38);
+    })(),
+  /** 炸開後的劈哩啪啦 */
+  fwCrackle: safe(() => {
+    for (let i = 0; i < 14; i++) noise(0.25 + Math.random() * 0.9, 0.015 + Math.random() * 0.02, 0.06 + Math.random() * 0.06, 7000);
+  }),
+  /** 倒數的「嗶」，最後一聲（0）比較高 */
+  countBeep: (last = false) => safe(() => tone(last ? 1318.5 : 880, 0, last ? 0.8 : 0.18, 0.16, 'triangle'))(),
   /** 海盜船：兩聲砲響＋海浪 */
   cannon: safe(() => {
     noise(0, 0.6, 0.6, 300);

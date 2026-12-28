@@ -3,7 +3,8 @@ import { useFx } from '../fx/settings';
 import { CountUp } from '../fx/Decor';
 import { celebrate } from '../fx/Celebrate';
 import { santaFly } from '../fx/Santa';
-import { daysToChristmas } from '../lib/zodiac';
+import { daysToChristmas, daysToNewYear, greetingYear } from '../lib/zodiac';
+import { fireworks } from '../fx/Fireworks';
 import { db, type ClassInfo } from '../db';
 import { greeting, semesterWeek, weekdayName } from '../lib/date';
 import { useDashboard } from '../lib/dashboard';
@@ -46,6 +47,7 @@ function AllDoneCelebration({ done, today }: { done: boolean; today: string }) {
     }
     celebrate({ kind: 'burst', text: '今天辛苦了！', sub: '待辦全部完成' });
     if (document.documentElement.dataset.season === 'christmas') setTimeout(santaFly, 1500); // 聖誕老人來送禮物
+    if (document.documentElement.dataset.season === 'newyear') setTimeout(() => fireworks({ count: 4 }), 1200); // 放幾發煙火慶祝
   }, [done, today]);
   return null;
 }
@@ -59,6 +61,19 @@ export function Today({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: Pag
   const week = semesterWeek(cls.startDate, now);
   const xmas = season === 'christmas';
   const toXmas = daysToChristmas(now);
+  const ny = season === 'newyear';
+  const toNy = daysToNewYear(now);
+  const banner = xmas
+    ? toXmas === 0
+      ? '🎄 Merry Christmas！'
+      : toXmas <= 25
+        ? `🎄 離聖誕節還有 ${toXmas} 天`
+        : `🎆 離跨年還有 ${toNy} 天`
+    : ny
+      ? toNy === 1
+        ? '🎆 今晚跨年！'
+        : `🎉 Happy New Year ${greetingYear(now)}！`
+      : '';
 
   const cards = [
     {
@@ -109,11 +124,9 @@ export function Today({ cls, onNavigate }: { cls: ClassInfo; onNavigate: (p: Pag
           </span>
         </div>
         <div className="pb-1">
-          {xmas && (
-            <div className="shine-text text-sm font-bold">{toXmas === 0 ? '🎄 Merry Christmas！' : `🎄 離聖誕節還有 ${toXmas} 天`}</div>
-          )}
+          {banner && <div className="shine-text text-sm font-bold">{banner}</div>}
           <p className="text-xl font-bold">
-            {cls.teacherName || '老師'}，{xmas && toXmas === 0 ? '聖誕快樂' : greeting(now)}
+            {cls.teacherName || '老師'}，{xmas && toXmas === 0 ? '聖誕快樂' : ny && toNy !== 1 && now.getMonth() === 0 && now.getDate() <= 3 ? '新年快樂' : greeting(now)}
             {students.length > 0 &&
               (pending ? (
                 <>

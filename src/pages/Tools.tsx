@@ -1,4 +1,4 @@
-// 課堂工具箱（v0.14.0）：抽籤、計時器、噪音計、隨機分組，都可以全螢幕投影
+// 課堂工具箱（v0.14.0）：抽籤、計時器、噪音計、隨機分組、倒數煙火（v0.15.1），都可以全螢幕投影
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type ClassInfo } from '../db';
@@ -9,13 +9,15 @@ import { Lottery } from './tools/Lottery';
 import { Timer } from './tools/Timer';
 import { Noise } from './tools/Noise';
 import { Groups } from './tools/Groups';
+import { Countdown } from './tools/Countdown';
 
-type Tool = 'lottery' | 'timer' | 'noise' | 'groups';
+type Tool = 'lottery' | 'timer' | 'noise' | 'groups' | 'countdown';
 const TOOLS: { v: Tool; label: string; tip: string }[] = [
   { v: 'lottery', label: '🎯 抽籤', tip: '抽同學回答問題，請假的不會抽到' },
   { v: 'timer', label: '⏱ 計時器', tip: '倒數或碼錶，時間到會叮咚' },
   { v: 'noise', label: '🔊 噪音計', tip: '用麥克風看教室有多吵' },
   { v: 'groups', label: '👥 隨機分組', tip: '一鍵分組，可以設定誰跟誰不要同組' },
+  { v: 'countdown', label: '🎆 倒數煙火', tip: '全班一起倒數，數到 0 放煙火；也可以真的倒數到跨年' },
 ];
 const TOOL_KEY = 'twb-tool';
 
@@ -64,6 +66,8 @@ export function Tools({ cls }: { cls: ClassInfo }) {
           <Lottery cls={cls} students={students} away={away} big={big} />
         ) : tool === 'timer' ? (
           <Timer big={big} />
+        ) : tool === 'countdown' ? (
+          <Countdown big={big} />
         ) : tool === 'noise' ? (
           <Noise big={big} />
         ) : (

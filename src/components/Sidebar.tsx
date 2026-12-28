@@ -5,6 +5,7 @@ import { useFx } from '../fx/settings';
 import { ChristmasLights, MiniHat } from '../fx/Decor';
 import { RoamingMascot } from '../fx/RoamHorse';
 import { santaFly } from '../fx/Santa';
+import { fireworks } from '../fx/Fireworks';
 import { mascotLines, useDashboard } from '../lib/dashboard';
 import type { ClassInfo } from '../db';
 import { useBackupStatus } from '../lib/backupStatus';
@@ -21,7 +22,7 @@ function SidebarMascot({ cls }: { cls: ClassInfo }) {
   const remind = backup?.due ? [`${backupMessage(backup.days, backup.last)}，到「設定與資料」備份一下吧 💾`] : [];
   return (
     <div className="mt-2 px-1">
-      <RoamingMascot lines={[...remind, ...mascotLines(d, season === 'christmas')]} />
+      <RoamingMascot lines={[...remind, ...mascotLines(d, season)]} />
     </div>
   );
 }
@@ -31,14 +32,15 @@ export function Sidebar({ cls, page, onNavigate }: { cls: ClassInfo; page: PageK
   const cloud = useCloud();
   const [navPrefs] = useNavPrefs();
   const xmas = season === 'christmas';
+  const ny = season === 'newyear';
   return (
     <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-line bg-card/60 px-3 py-5">
       {xmas && <ChristmasLights />}
       <div className="mb-6 flex items-center gap-2 px-2">
         <div
-          className={`relative flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-lg font-black ${xmas ? 'mt-3 cursor-pointer' : ''}`}
-          onClick={() => xmas && motion && santaFly()}
-          title={xmas ? '點我請聖誕老人來送禮物 🎁' : undefined}
+          className={`relative flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-lg font-black ${xmas ? 'mt-3 cursor-pointer' : ny ? 'cursor-pointer' : ''}`}
+          onClick={() => (xmas && motion ? santaFly() : ny && motion && fireworks({ count: 3 }))}
+          title={xmas ? '點我請聖誕老人來送禮物 🎁' : ny ? '點我放煙火 🎆' : undefined}
         >
           導{xmas && <MiniHat />}
         </div>
@@ -77,7 +79,7 @@ export function Sidebar({ cls, page, onNavigate }: { cls: ClassInfo; page: PageK
         className="mt-2 px-2 text-[11px] leading-relaxed text-muted"
         title={cloud.auth === 'in' ? `資料會自動同步到 ${cloud.email} 的雲端帳號` : '學生資料只存在這台電腦的瀏覽器裡，記得定期到「設定與資料」備份'}
       >
-        v0.15.0・{cloud.auth === 'in' ? '雲端同步中' : '資料只存在這台電腦'}
+        v0.15.1・{cloud.auth === 'in' ? '雲端同步中' : '資料只存在這台電腦'}
       </p>
     </aside>
   );
