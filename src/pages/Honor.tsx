@@ -10,6 +10,7 @@ import { exportRows } from '../lib/excel';
 import { celebrate } from '../fx/Celebrate';
 import { MINUS_SOUNDS, PLUS_SOUNDS, sfx, type MinusSound, type PlusSound } from '../lib/sfx';
 import { pirateParty } from '../fx/Pirate';
+import { HonorImportModal } from './HonorImport';
 import {
   computeHonor,
   EMPTY_HONOR,
@@ -46,7 +47,7 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
   const [pick, setPick] = useState(soundPick);
   const [undo, setUndo] = useState<Undo[]>([]);
   const [glow, setGlow] = useState<Set<number>>(new Set());
-  const [modal, setModal] = useState<null | 'records' | 'rules' | 'sound'>(null);
+  const [modal, setModal] = useState<null | 'records' | 'rules' | 'sound' | 'import'>(null);
   const [custom, setCustom] = useState({ label: '', n: 1 });
   const glowTimer = useRef<number>();
   useEffect(() => () => clearTimeout(glowTimer.current), []);
@@ -204,6 +205,9 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
           <button className="btn" disabled={!undo.length} title={undo.length ? `復原：${undo[undo.length - 1].text}` : '沒有可以復原的動作'} onClick={doUndo}>
             ↶ 復原
           </button>
+          <button className="btn" title="從以前用的網頁版集點系統匯入分數" onClick={() => setModal('import')}>
+            📥 匯入
+          </button>
           <button className="btn" onClick={() => setModal('records')}>
             🕘 紀錄
           </button>
@@ -346,6 +350,7 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
 
       {modal === 'records' && <RecordsModal cls={cls} students={students} points={points} redeems={redeems} onClose={() => setModal(null)} />}
       {modal === 'rules' && <RulesModal cfg={cfg} onSave={saveCfg} onClose={() => setModal(null)} />}
+      {modal === 'import' && <HonorImportModal cls={cls} students={students} cfg={cfg} honorOf={hOf} onSaveCfg={saveCfg} onClose={() => setModal(null)} />}
       {modal === 'sound' && (
         <Modal title="選音效" onClose={() => setModal(null)} footer={<button className="btn-primary" onClick={() => setModal(null)}>完成</button>}>
           <p className="mb-3 text-xs text-muted">點一下就會試聽並選用。這個設定只存在這台電腦。</p>
