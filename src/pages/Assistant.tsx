@@ -105,7 +105,7 @@ export function Assistant({ cls }: { cls: ClassInfo }) {
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <div>
             <h1 className="text-lg font-black">🤖 AI 小幫手</h1>
-            <p className="text-xs text-muted">班級經營、親師溝通、活動設計、教案……什麼都可以問（Google Gemini）</p>
+            <p className="text-xs text-muted">班級經營、親師溝通、活動設計、教案……什麼都可以問（Cloudflare Workers AI／Google Gemini）</p>
           </div>
           <span className="text-xs text-muted">{usage}</span>
         </div>

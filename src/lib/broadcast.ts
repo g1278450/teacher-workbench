@@ -251,27 +251,71 @@ export function splitSpeech(text: string, max = 40): string[] {
 async function speak(text: string, p: VoicePrefs, alive: () => boolean = () => true): Promise<void> {
   for (const seg of splitSpeech(text)) {
     if (!alive()) return;
-    await speakOne(seg, p);
+    await speakOne(seg, p, alive);
   }
 }
 
-function speakOne(text: string, p: VoicePrefs): Promise<void> {
+// v0.16.0 修 Chrome：第一次按沒聲音、名字被吞掉只念口令
+// ① 語音清單還沒載入就念會被吞 → 先等清單（最多 1.5 秒）
+// ② Chrome 偶爾「沒開始念就說念完了」或誤報中斷 → 看有沒有真的開始（onstart），沒有就重念一次
+// ③ 念到一半的語音物件被 Chrome 回收會斷掉 → 念完之前一直留著
+const liveUtterances = new Set<SpeechSynthesisUtterance>();
+if (speechOk()) speechSynthesis.getVoices(); // 網頁一打開就先叫 Chrome 載入語音清單
+
+function voicesReady(timeout = 1500): Promise<void> {
+  if (!speechOk() || speechSynthesis.getVoices().length) return Promise.resolve();
   return new Promise((res) => {
-    if (!speechOk() || !text.trim()) return res();
+    const t = window.setTimeout(done, timeout);
+    function done() {
+      clearTimeout(t);
+      speechSynthesis.removeEventListener('voiceschanged', done);
+      res();
+    }
+    speechSynthesis.addEventListener('voiceschanged', done);
+  });
+}
+
+async function speakOne(text: string, p: VoicePrefs, alive: () => boolean): Promise<void> {
+  if (!speechOk() || !text.trim()) return;
+  await voicesReady();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!alive()) return;
+    if ((await speakOnce(text, p)) === 'ok') return;
+    if (!alive()) return; // 是老師按了別的廣播打斷的，不用重念
+    speechSynthesis.cancel();
+    await wait(200);
+  }
+}
+
+function speakOnce(text: string, p: VoicePrefs): Promise<'ok' | 'fail'> {
+  return new Promise((res) => {
     const u = new SpeechSynthesisUtterance(text);
     const v = pickVoice(p.voice);
     if (v) u.voice = v;
     u.lang = v?.lang ?? 'zh-TW';
     u.rate = p.rate;
     u.volume = p.volume;
-    const done = () => {
+    liveUtterances.add(u);
+    let started = false;
+    const t0 = performance.now();
+    const finish = (r: 'ok' | 'fail') => {
       clearTimeout(guard);
-      res();
+      clearTimeout(startGuard);
+      liveUtterances.delete(u);
+      res(r);
     };
+    u.onstart = () => {
+      started = true;
+      clearTimeout(startGuard);
+    };
+    // 沒開始就結束（而且很快）＝其實沒念出來
+    u.onend = () => finish(!started && performance.now() - t0 < 400 ? 'fail' : 'ok');
+    u.onerror = () => finish(started ? 'ok' : 'fail');
+    // 3 秒都沒開始念：Chrome 卡住了
+    const startGuard = window.setTimeout(() => !started && finish('fail'), 3000);
     // 有些瀏覽器偶爾不會回報念完，最多等這麼久就繼續
-    const guard = window.setTimeout(done, 1500 + text.length * 600);
-    u.onend = done;
-    u.onerror = done;
+    const guard = window.setTimeout(() => finish('ok'), 3000 + text.length * 600);
+    if (speechSynthesis.paused) speechSynthesis.resume();
     speechSynthesis.speak(u);
   });
 }
