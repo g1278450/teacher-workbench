@@ -1,11 +1,22 @@
 import { useState } from 'react';
+import { motion } from 'framer-motion';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { ClassInfo, Student } from '../../db';
 import { useToast } from '../../components/Toast';
 import { todayStr } from '../../lib/date';
 import { loadTools, makeGroups, saveTools, type GroupBy, type ToolsData } from '../../lib/classtools';
 
-const GROUP_COLORS = ['bg-amber-100', 'bg-sky-100', 'bg-pink-100', 'bg-emerald-100', 'bg-orange-100', 'bg-violet-100', 'bg-cyan-100', 'bg-rose-100'];
+// 每組的顏色（v0.15.8）：卡片底色、組號徽章
+const GROUP_TONES = [
+  ['bg-amber-50 border-amber-200', 'bg-amber-400'],
+  ['bg-sky-50 border-sky-200', 'bg-sky-500'],
+  ['bg-pink-50 border-pink-200', 'bg-pink-500'],
+  ['bg-emerald-50 border-emerald-200', 'bg-emerald-500'],
+  ['bg-orange-50 border-orange-200', 'bg-orange-500'],
+  ['bg-violet-50 border-violet-200', 'bg-violet-500'],
+  ['bg-cyan-50 border-cyan-200', 'bg-cyan-500'],
+  ['bg-rose-50 border-rose-200', 'bg-rose-500'],
+];
 
 export function Groups({ cls, students, away, big }: { cls: ClassInfo; students: Student[]; away: Set<number>; big: boolean }) {
   const toast = useToast();
@@ -15,6 +26,7 @@ export function Groups({ cls, students, away, big }: { cls: ClassInfo; students:
   const [skipAway, setSkipAway] = useState(true);
   const [groups, setGroups] = useState<number[][] | null>(null);
   const [conflicts, setConflicts] = useState(0);
+  const [runKey, setRunKey] = useState(0);
   const [showAvoid, setShowAvoid] = useState(false);
   const [pair, setPair] = useState<[string, string]>(['', '']);
 
@@ -30,6 +42,7 @@ export function Groups({ cls, students, away, big }: { cls: ClassInfo; students:
     if (pool.length < 2) return toast('人數太少，沒辦法分組', 'error');
     const r = makeGroups(pool, by, n, data.avoid);
     setGroups(r.groups);
+    setRunKey((k) => k + 1);
     setConflicts(r.conflicts);
     if (r.conflicts) toast(`有 ${r.conflicts} 對「不要同組」沒辦法完全分開，可以再分一次或調整組數`, 'error');
   };
@@ -51,7 +64,7 @@ export function Groups({ cls, students, away, big }: { cls: ClassInfo; students:
     <div className="space-y-5">
       {!big && (
         <>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <div className="tool-bar">
             <div className="seg">
               <button aria-pressed={by === 'count'} onClick={() => setBy('count')}>
                 分成幾組
@@ -140,20 +153,51 @@ export function Groups({ cls, students, away, big }: { cls: ClassInfo; students:
       </div>
 
       {shownGroups ? (
-        <div className={`grid gap-4 ${big ? 'grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]'}`}>
-          {shownGroups.map((g, i) => (
-            <div key={i} className={`rounded-2xl p-4 ${GROUP_COLORS[i % GROUP_COLORS.length]} animate-[pop_0.35s_ease-out]`}>
-              <div className={`mb-2 font-black ${big ? 'text-3xl' : 'text-lg'}`}>第 {i + 1} 組</div>
-              <div className={`flex flex-wrap gap-x-3 gap-y-1 font-bold ${big ? 'text-3xl' : 'text-base'}`}>
-                {g.map((id) => (
-                  <span key={id}>{byId.get(id)?.name ?? '？'}</span>
-                ))}
-              </div>
-            </div>
-          ))}
+        <div className={`grid gap-4 ${big ? 'grid-cols-[repeat(auto-fill,minmax(17rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]'}`}>
+          {shownGroups.map((g, i) => {
+            const [bg, badge] = GROUP_TONES[i % GROUP_TONES.length];
+            return (
+              <motion.div
+                key={`${runKey}-${i}`}
+                initial={{ opacity: 0, y: 16, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ delay: i * 0.06 }}
+                className={`relative rounded-2xl border-2 p-4 pt-5 shadow-sm ${bg}`}
+              >
+                <div className="mb-3 flex items-center gap-2">
+                  <span className={`flex items-center justify-center rounded-full font-black text-white shadow ${badge} ${big ? 'h-12 w-12 text-2xl' : 'h-8 w-8 text-base'}`}>{i + 1}</span>
+                  <span className={`font-black ${big ? 'text-3xl' : 'text-lg'}`}>第 {i + 1} 組</span>
+                  <span className="ml-auto text-xs text-muted">{g.length} 人</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {g.map((id, j) => (
+                    <motion.span
+                      key={id}
+                      initial={{ opacity: 0, x: -30, rotate: -8 }}
+                      animate={{ opacity: 1, x: 0, rotate: 0 }}
+                      transition={{ delay: 0.15 + j * 0.08 + i * 0.04, type: 'spring', bounce: 0.4 }}
+                      className={`rounded-full bg-white/90 font-bold shadow-sm ${big ? 'px-4 py-1.5 text-3xl' : 'px-3 py-1 text-base'}`}
+                    >
+                      {byId.get(id)?.name ?? '？'}
+                    </motion.span>
+                  ))}
+                </div>
+              </motion.div>
+            );
+          })}
         </div>
       ) : (
-        <p className="py-10 text-center text-sm text-muted">選好組數，按「開始分組」</p>
+        <div className="flex flex-col items-center gap-2 py-10 text-center">
+          <div className="flex text-6xl">
+            <span className="-rotate-12">🧒</span>
+            <span className="-mt-3">👧</span>
+            <span className="rotate-12">👦</span>
+          </div>
+          <div className="text-lg font-bold">選好組數，按「開始分組」</div>
+          <div className="text-sm text-muted">
+            {pool.length} 位同學，{by === 'count' ? `分成 ${n} 組，每組約 ${Math.ceil(pool.length / Math.max(1, n))} 人` : `每組 ${n} 人，大約 ${Math.ceil(pool.length / Math.max(1, n))} 組`}
+          </div>
+        </div>
       )}
     </div>
   );

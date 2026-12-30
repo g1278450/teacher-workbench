@@ -116,7 +116,7 @@ export function Countdown({ big }: { big: boolean }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="tool-bar !gap-x-2">
         <div className="seg">
           {(['class', 'midnight'] as Mode[]).map((m) => (
             <button key={m} aria-pressed={mode === m} disabled={running} className="disabled:opacity-50" onClick={() => setMode(m)}>

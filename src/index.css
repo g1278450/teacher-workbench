@@ -56,6 +56,8 @@ body {
   .chip { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs; }
   .filter-btn { @apply rounded-full border border-line bg-card px-3 py-1 text-xs text-muted transition hover:border-ink/40; }
   .filter-btn[aria-pressed='true'] { @apply border-ink bg-ink text-white; }
+  /* 工具箱每個工具上方的設定列（v0.15.8） */
+  .tool-bar { @apply flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-white/70 bg-white/60 px-4 py-2.5 text-sm shadow-sm backdrop-blur; }
 }
 
 /* ===================== 主題與特效 ===================== */

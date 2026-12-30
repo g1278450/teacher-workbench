@@ -34,6 +34,7 @@ import { Assistant } from './pages/Assistant';
 import { GateMessage, LoginPage } from './components/Cloud';
 import { useCloud } from './lib/sync';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { OPEN_TOOL_EVT, TimerLayer } from './fx/TimerLayer';
 
 // 用網址 # 記住目前頁面，重新整理不會跳回首頁
 // claude.ai 保留了 #settings，所以設定頁的網址用 #setup
@@ -174,6 +175,13 @@ export default function App() {
           <ErrorBoundary key={`${page}-${cls.id}`}>{content}</ErrorBoundary>
         </main>
       </div>
+      <TimerLayer
+        onOpenTimer={() => {
+          localStorage.setItem('twb-tool', 'timer');
+          window.dispatchEvent(new CustomEvent(OPEN_TOOL_EVT, { detail: 'timer' }));
+          navigate('tools');
+        }}
+      />
     </div>
   );
 }

@@ -187,7 +187,7 @@ export function Lottery({ cls, students, away, big }: { cls: ClassInfo; students
   return (
     <div className="space-y-5">
       {!big && (
-        <div className="space-y-2 text-sm">
+        <div className="space-y-2 rounded-2xl border border-white/70 bg-white/60 px-4 py-2.5 text-sm shadow-sm backdrop-blur">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <div className="flex items-center gap-2">
               <span className="text-muted">抽什麼</span>

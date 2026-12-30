@@ -1,169 +1,115 @@
-import { useEffect, useRef, useState } from 'react';
-import { chime } from '../../lib/broadcast';
+// 計時器（v0.14.0；v0.15.8 改成全站共用＋大圓環）：狀態在 lib/timerStore，換頁也會繼續跑
+import { useState } from 'react';
+import { fmtDown, fmtUp, isRunning, timer, timerValue, useNow, useTimer, useTimerOnScreen } from '../../lib/timerStore';
 
-type Mode = 'down' | 'up';
 const PRESETS = [1, 3, 5, 10];
 
-const fmt = (ms: number) => {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = String(s % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
-};
-const fmtUp = (ms: number) => {
-  const s = Math.floor(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}.${Math.floor((ms % 1000) / 100)}`;
-};
-
 export function Timer({ big }: { big: boolean }) {
-  const [mode, setMode] = useState<Mode>('down');
-  const [total, setTotal] = useState(5 * 60_000); // 倒數總長
-  const [left, setLeft] = useState(5 * 60_000); // 暫停時剩下的（倒數）／已經過的（碼錶）
-  const [endAt, setEndAt] = useState<number | null>(null); // 倒數：結束的時間點；碼錶：開始的時間點
-  const [now, setNow] = useState(Date.now());
-  const [done, setDone] = useState(false);
+  useTimerOnScreen();
+  const s = useTimer();
+  const running = isRunning(s);
+  const now = useNow(running, s.mode === 'up' ? 100 : 200);
   const [custom, setCustom] = useState({ m: '', s: '' });
-  const rang = useRef(false);
+  const value = timerValue(s, now);
+  const down = s.mode === 'down';
 
-  const running = endAt !== null;
-  const value = mode === 'down' ? (running ? endAt - now : left) : running ? now - endAt + left : left;
-
-  useEffect(() => {
-    if (!running) return;
-    const iv = window.setInterval(() => setNow(Date.now()), mode === 'up' ? 100 : 200);
-    return () => clearInterval(iv);
-  }, [running, mode]);
-
-  useEffect(() => {
-    if (mode === 'down' && running && value <= 0 && !rang.current) {
-      rang.current = true;
-      setEndAt(null);
-      setLeft(0);
-      setDone(true);
-      void chime(1).then(() => chime(1));
-    }
-  }, [value, running, mode]);
-
-  const start = () => {
-    if (mode === 'down' && left <= 0) return;
-    rang.current = false;
-    setDone(false);
-    const t = Date.now();
-    setNow(t);
-    setEndAt(mode === 'down' ? t + left : t);
-  };
-  const pause = () => {
-    setLeft(value);
-    setEndAt(null);
-  };
-  const reset = (ms = total) => {
-    setEndAt(null);
-    setDone(false);
-    setLeft(mode === 'down' ? ms : 0);
-  };
-  const setPreset = (ms: number) => {
-    setTotal(ms);
-    setEndAt(null);
-    setDone(false);
-    setLeft(ms);
-  };
-  const addMin = () => {
-    if (running) setEndAt((e) => (e ?? 0) + 60_000);
-    else setLeft((l) => l + 60_000);
-    setTotal((t) => t + 60_000);
-    setDone(false);
-    rang.current = false;
-  };
-  const switchMode = (m: Mode) => {
-    setMode(m);
-    setEndAt(null);
-    setDone(false);
-    setLeft(m === 'down' ? total : 0);
-  };
-
-  const warn = mode === 'down' && value <= 10_000 && value > 0 && running;
-  const pct = mode === 'down' && total ? Math.max(0, Math.min(1, value / total)) : 0;
-  const digits = big ? 'text-[min(28vw,22rem)]' : 'text-8xl';
+  const red = down && running && value <= 10_000;
+  const orange = down && running && value <= 60_000 && !red;
+  const pct = down && s.total ? Math.max(0, Math.min(1, value / s.total)) : (value % 60_000) / 60_000;
+  const color = s.done || red ? '#dc2626' : orange ? '#f97316' : down ? '#0ea5e9' : '#8b5cf6';
+  const size = big ? 'min(72vh, 46rem)' : '22rem';
+  const R = 92;
+  const C = 2 * Math.PI * R;
+  const atStart = value === (down ? s.total : 0);
+  const btn = big ? 'px-8 py-4 text-2xl' : 'px-6 py-2.5 text-lg';
 
   return (
-    <div className={`space-y-5 rounded-2xl transition-colors ${done ? 'animate-[tooloud_1s_ease-in-out_infinite]' : ''}`}>
+    <div className="space-y-5">
       {!big && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <div className="tool-bar">
           <div className="seg">
-            <button aria-pressed={mode === 'down'} onClick={() => switchMode('down')}>
+            <button aria-pressed={down} onClick={() => timer.switchMode('down')}>
               ⏳ 倒數
             </button>
-            <button aria-pressed={mode === 'up'} onClick={() => switchMode('up')}>
+            <button aria-pressed={!down} onClick={() => timer.switchMode('up')}>
               ⏱ 碼錶
             </button>
           </div>
-          {mode === 'down' && (
+          {down && (
             <>
               <div className="flex gap-1.5">
                 {PRESETS.map((m) => (
-                  <button key={m} className={`btn py-1 ${total === m * 60_000 ? 'border-ink' : ''}`} onClick={() => setPreset(m * 60_000)}>
+                  <button
+                    key={m}
+                    className={`rounded-xl border-2 px-4 py-1.5 text-base font-bold transition ${s.total === m * 60_000 ? 'border-sky-500 bg-sky-500 text-white' : 'border-sky-200 bg-white hover:border-sky-400'}`}
+                    onClick={() => timer.setTotal(m * 60_000)}
+                  >
                     {m} 分
                   </button>
                 ))}
               </div>
               <div className="flex items-center gap-1">
-                <input
-                  className="input w-14 py-1 text-center"
-                  inputMode="numeric"
-                  placeholder="分"
-                  value={custom.m}
-                  onChange={(e) => setCustom((c) => ({ ...c, m: e.target.value.replace(/\D/g, '') }))}
-                />
+                <input className="input w-14 py-1 text-center" inputMode="numeric" placeholder="分" value={custom.m} onChange={(e) => setCustom((c) => ({ ...c, m: e.target.value.replace(/\D/g, '') }))} />
                 :
-                <input
-                  className="input w-14 py-1 text-center"
-                  inputMode="numeric"
-                  placeholder="秒"
-                  value={custom.s}
-                  onChange={(e) => setCustom((c) => ({ ...c, s: e.target.value.replace(/\D/g, '') }))}
-                />
+                <input className="input w-14 py-1 text-center" inputMode="numeric" placeholder="秒" value={custom.s} onChange={(e) => setCustom((c) => ({ ...c, s: e.target.value.replace(/\D/g, '') }))} />
                 <button
                   className="btn py-1"
                   disabled={!(Number(custom.m) || Number(custom.s))}
-                  onClick={() => setPreset((Number(custom.m) * 60 + Math.min(59, Number(custom.s))) * 1000)}
+                  onClick={() => timer.setTotal((Number(custom.m) * 60 + Math.min(59, Number(custom.s))) * 1000)}
                 >
                   設定
                 </button>
               </div>
             </>
           )}
+          <span className="ml-auto text-xs text-muted">換到別頁也會繼續計時，時間到會跳提示</span>
         </div>
       )}
 
-      <div className={`flex flex-col items-center justify-center ${big ? 'min-h-[75vh]' : 'py-6'}`}>
-        <div
-          className={`font-black leading-none tabular-nums tracking-tight ${digits} ${done ? 'text-danger' : warn ? 'text-danger animate-pulse' : ''}`}
-        >
-          {mode === 'down' ? fmt(value) : fmtUp(value)}
-        </div>
-        {done && <div className={`mt-4 font-black text-danger ${big ? 'text-6xl' : 'text-3xl'}`}>⏰ 時間到！</div>}
-        {mode === 'down' && (
-          <div className={`mt-6 h-3 overflow-hidden rounded-full bg-line ${big ? 'w-[70vw]' : 'w-full max-w-xl'}`}>
-            <div className={`h-full rounded-full transition-[width] duration-200 ${warn ? 'bg-danger' : 'bg-brand'}`} style={{ width: `${pct * 100}%` }} />
+      <div className={`flex flex-col items-center justify-center ${big ? 'min-h-[75vh]' : 'py-2'}`}>
+        <div className={`relative ${red ? 'animate-[pop_1s_ease-in-out_infinite]' : ''}`} style={{ width: size, height: size }}>
+          <svg viewBox="0 0 200 200" className="absolute inset-0 h-full w-full -rotate-90">
+            <circle cx="100" cy="100" r={R} fill="white" stroke="rgb(var(--ink) / 0.07)" strokeWidth="12" />
+            <circle
+              cx="100"
+              cy="100"
+              r={R}
+              fill="none"
+              stroke={color}
+              strokeWidth="12"
+              strokeLinecap="round"
+              strokeDasharray={C}
+              strokeDashoffset={C * (1 - pct)}
+              style={{ transition: 'stroke-dashoffset 0.25s linear, stroke 0.4s' }}
+            />
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <div className="text-muted" style={{ fontSize: big ? '2.2vh' : '0.9rem' }}>
+              {s.done ? '⏰' : down ? (running ? '倒數中' : atStart ? '準備好了' : '暫停中') : running ? '碼錶計時中' : '碼錶'}
+            </div>
+            <div className="font-black leading-none tabular-nums tracking-tight" style={{ color: s.done || red || orange ? color : undefined, fontSize: big ? 'min(16vh, 10rem)' : '4.6rem' }}>
+              {down ? fmtDown(value) : fmtUp(value)}
+            </div>
+            {s.done && <div className={`mt-2 font-black text-danger ${big ? 'text-5xl' : 'text-2xl'}`}>時間到！</div>}
           </div>
-        )}
-        <div className={`mt-8 flex flex-wrap justify-center gap-3 ${big ? 'text-2xl' : ''}`}>
+        </div>
+
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
           {running ? (
-            <button className={`btn-primary ${big ? 'px-10 py-4 text-2xl' : 'px-8 py-2.5 text-lg'}`} onClick={pause}>
+            <button className={`btn-primary ${btn}`} onClick={() => timer.pause()}>
               ⏸ 暫停
             </button>
           ) : (
-            <button className={`btn-primary ${big ? 'px-10 py-4 text-2xl' : 'px-8 py-2.5 text-lg'}`} disabled={mode === 'down' && left <= 0} onClick={start}>
-              ▶ {value !== (mode === 'down' ? total : 0) && !done ? '繼續' : '開始'}
+            <button className={`btn-primary ${btn}`} disabled={down && s.left <= 0} onClick={() => timer.start()}>
+              ▶ {!atStart && !s.done ? '繼續' : '開始'}
             </button>
           )}
-          {mode === 'down' && (
-            <button className={`btn ${big ? 'px-6 py-4 text-2xl' : 'px-5 py-2.5 text-lg'}`} onClick={addMin}>
+          {down && (
+            <button className={`btn ${btn}`} onClick={() => timer.addMin()}>
               ＋1 分
             </button>
           )}
-          <button className={`btn ${big ? 'px-6 py-4 text-2xl' : 'px-5 py-2.5 text-lg'}`} onClick={() => reset()}>
+          <button className={`btn ${btn}`} onClick={() => timer.reset()}>
             ↺ 重來
           </button>
         </div>

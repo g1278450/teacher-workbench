@@ -100,15 +100,25 @@ export function Noise({ big }: { big: boolean }) {
     setQuietMs(0);
   };
 
-  const face = !on ? '🎤' : loud ? '😣' : level > limit * 0.75 ? '😐' : '😊';
-  const msg = !on ? '按「開始」偵測教室音量' : loud ? '太吵囉！' : level > limit * 0.75 ? '有點大聲喔' : '很安靜，很棒！';
-  const barColor = loud ? 'bg-danger' : level > limit * 0.75 ? 'bg-amber-400' : 'bg-emerald-500';
+  const warnAt = limit * 0.75;
+  const face = !on ? '🎤' : loud ? '😣' : level > warnAt ? '😐' : '😊';
+  const msg = !on ? '按「開始」偵測教室音量' : loud ? '太吵囉！' : level > warnAt ? '有點大聲喔' : '很安靜，很棒！';
   const qs = Math.floor(quietMs / 1000);
+  // 半圓儀表：0（左）→ 100（右）
+  const ang = (v: number) => Math.PI * (1 - v / 100);
+  const pt = (v: number, r: number) => [100 + r * Math.cos(ang(v)), 100 - r * Math.sin(ang(v))];
+  const arc = (a: number, b: number, r = 80) => {
+    const [x1, y1] = pt(a, r);
+    const [x2, y2] = pt(b, r);
+    return `M${x1} ${y1} A${r} ${r} 0 0 1 ${x2} ${y2}`;
+  };
+  const needle = -90 + Math.min(100, level) * 1.8;
+  const gw = big ? 'min(80vw, 60rem)' : '26rem';
 
   return (
     <div className={`space-y-5 rounded-2xl p-2 transition-colors ${loud ? 'animate-[tooloud_1s_ease-in-out_infinite]' : ''}`}>
       {!big && (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+        <div className="tool-bar">
           <label className="flex items-center gap-2">
             <span className="text-muted">安靜標準</span>
             <input type="range" min={20} max={95} value={limit} onChange={(e) => setLimit(Number(e.target.value))} />
@@ -118,25 +128,36 @@ export function Noise({ big }: { big: boolean }) {
             <input type="checkbox" checked={beep} onChange={(e) => setBeep(e.target.checked)} />
             太吵時「叮咚」提醒
           </label>
-          <span className="text-xs text-muted">🔒 只在這台電腦即時計算音量，不錄音、不上傳</span>
+          <span className="ml-auto text-xs text-muted">🔒 只在這台電腦即時計算音量，不錄音、不上傳</span>
         </div>
       )}
 
-      <div className={`flex flex-col items-center justify-center text-center ${big ? 'min-h-[75vh]' : 'py-4'}`}>
-        <div className={big ? 'text-[12rem] leading-none' : 'text-8xl'}>{face}</div>
-        <div className={`mt-4 font-black ${big ? 'text-7xl' : 'text-4xl'} ${loud ? 'text-danger' : ''}`}>{msg}</div>
-
-        <div className={`relative mt-8 h-10 overflow-hidden rounded-full bg-line ${big ? 'w-[75vw]' : 'w-full max-w-2xl'}`}>
-          <div className={`h-full rounded-full transition-[width] duration-100 ${barColor}`} style={{ width: `${level}%` }} />
-          <div className="absolute inset-y-0 w-1 bg-ink/70" style={{ left: `${limit}%` }} title="安靜標準" />
+      <div className={`flex flex-col items-center justify-center text-center ${big ? 'min-h-[75vh]' : 'py-2'}`}>
+        <div className="relative" style={{ width: gw }}>
+          <svg viewBox="0 0 200 112" className="w-full">
+            <path d={arc(0, 100)} fill="none" stroke="rgb(var(--ink) / 0.07)" strokeWidth="20" />
+            <path d={arc(0, warnAt)} fill="none" stroke="#34d399" strokeWidth="20" opacity={on ? 1 : 0.45} />
+            <path d={arc(warnAt, limit)} fill="none" stroke="#fbbf24" strokeWidth="20" opacity={on ? 1 : 0.45} />
+            <path d={arc(limit, 100)} fill="none" stroke="#f87171" strokeWidth="20" opacity={on ? 1 : 0.45} />
+            {/* 安靜標準的刻度 */}
+            <line x1={pt(limit, 66)[0]} y1={pt(limit, 66)[1]} x2={pt(limit, 94)[0]} y2={pt(limit, 94)[1]} stroke="rgb(var(--ink))" strokeWidth="2.5" />
+            <g style={{ transform: `rotate(${needle}deg)`, transformOrigin: '100px 100px', transition: 'transform 0.12s linear' }}>
+              <path d="M100 100 L97 100 L100 30 L103 100 Z" fill="rgb(var(--ink))" />
+            </g>
+            <circle cx="100" cy="100" r="9" fill="rgb(var(--ink))" />
+            <text x="18" y="111" fontSize="8" fill="currentColor" opacity="0.5">安靜</text>
+            <text x="170" y="111" fontSize="8" fill="currentColor" opacity="0.5">吵</text>
+          </svg>
         </div>
+        <div className={`mt-3 ${big ? 'text-[9rem] leading-none' : 'text-7xl'} ${loud ? 'animate-bounce' : ''}`}>{face}</div>
+        <div className={`mt-3 font-black ${big ? 'text-7xl' : 'text-4xl'} ${loud ? 'text-danger' : level > warnAt && on ? 'text-amber-600' : on ? 'text-emerald-700' : ''}`}>{msg}</div>
         {on && qs >= 3 && !loud && (
-          <div className={`mt-4 font-bold text-emerald-700 ${big ? 'text-4xl' : 'text-xl'}`}>
+          <div className={`mt-3 rounded-full bg-emerald-100 px-5 py-1.5 font-bold text-emerald-800 ${big ? 'text-4xl' : 'text-xl'}`}>
             🤫 已經安靜 {Math.floor(qs / 60)}:{String(qs % 60).padStart(2, '0')}
           </div>
         )}
 
-        <div className="mt-8">
+        <div className="mt-6">
           {on ? (
             <button className={`btn ${big ? 'px-8 py-3 text-2xl' : 'px-6 py-2 text-lg'}`} onClick={stop}>
               ⏹ 停止

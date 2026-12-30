@@ -1,5 +1,5 @@
 // 課堂工具箱（v0.14.0）：抽籤、計時器、噪音計、隨機分組、倒數煙火（v0.15.1），都可以全螢幕投影
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type ClassInfo } from '../db';
 import { Empty } from '../components/ui';
@@ -11,14 +11,16 @@ import { Noise } from './tools/Noise';
 import { Groups } from './tools/Groups';
 import { Countdown } from './tools/Countdown';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { OPEN_TOOL_EVT } from '../fx/TimerLayer';
 
 type Tool = 'lottery' | 'timer' | 'noise' | 'groups' | 'countdown';
-const TOOLS: { v: Tool; label: string; tip: string }[] = [
-  { v: 'lottery', label: '🎯 抽籤', tip: '抽同學回答問題，請假的不會抽到' },
-  { v: 'timer', label: '⏱ 計時器', tip: '倒數或碼錶，時間到會叮咚' },
-  { v: 'noise', label: '🔊 噪音計', tip: '用麥克風看教室有多吵' },
-  { v: 'groups', label: '👥 隨機分組', tip: '一鍵分組，可以設定誰跟誰不要同組' },
-  { v: 'countdown', label: '🎆 倒數煙火', tip: '全班一起倒數，數到 0 放煙火；也可以真的倒數到跨年' },
+// 每個工具有自己的顏色（v0.15.8）：卡片、選中的框、工具畫面的淡淡漸層
+const TOOLS: { v: Tool; icon: string; name: string; tip: string; on: string; tone: string }[] = [
+  { v: 'lottery', icon: '🎯', name: '抽籤', tip: '抽人、抽一排、自訂清單', on: 'border-amber-400 bg-amber-50 ring-amber-200', tone: 'linear-gradient(160deg,#fff7e6 0%,#ffffff 55%)' },
+  { v: 'timer', icon: '⏱', name: '計時器', tip: '倒數／碼錶，換頁不會停', on: 'border-sky-400 bg-sky-50 ring-sky-200', tone: 'linear-gradient(160deg,#e8f6ff 0%,#ffffff 55%)' },
+  { v: 'noise', icon: '🔊', name: '噪音計', tip: '看教室有多吵', on: 'border-emerald-400 bg-emerald-50 ring-emerald-200', tone: 'linear-gradient(160deg,#e9fbf2 0%,#ffffff 55%)' },
+  { v: 'groups', icon: '👥', name: '隨機分組', tip: '一鍵分好組', on: 'border-violet-400 bg-violet-50 ring-violet-200', tone: 'linear-gradient(160deg,#f3efff 0%,#ffffff 55%)' },
+  { v: 'countdown', icon: '🎆', name: '倒數煙火', tip: '數到 0 放煙火', on: 'border-indigo-400 bg-indigo-50 ring-indigo-200', tone: 'linear-gradient(160deg,#eef0ff 0%,#ffffff 55%)' },
 ];
 const TOOL_KEY = 'twb-tool';
 
@@ -30,6 +32,15 @@ export function Tools({ cls }: { cls: ClassInfo }) {
   const [big, setBig] = useState(false);
   const students = useLiveQuery(() => db.students.where('classId').equals(cls.id!).sortBy('seatNo'), [cls.id]);
   const away = useLiveQuery(() => awayToday(cls), [cls.id]);
+  // 從角落的計時器小膠囊點回來
+  useEffect(() => {
+    const on = (e: Event) => {
+      const t = (e as CustomEvent).detail as Tool;
+      if (TOOLS.some((x) => x.v === t)) setTool(t);
+    };
+    window.addEventListener(OPEN_TOOL_EVT, on);
+    return () => window.removeEventListener(OPEN_TOOL_EVT, on);
+  }, []);
   if (!students || !away) return <div className="py-16 text-center text-muted">工具箱準備中…</div>;
 
   const pick = (t: Tool) => {
@@ -44,27 +55,36 @@ export function Tools({ cls }: { cls: ClassInfo }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">課堂工具箱</h1>
-          <p className="mt-1 text-sm text-muted">{cur.tip}。每個工具都可以按「全螢幕」投影給全班看。</p>
+          <p className="mt-1 text-sm text-muted">每個工具都可以按「全螢幕」投影給全班看。</p>
         </div>
         <button className="btn-primary" onClick={() => setBig(true)}>
           ⛶ 全螢幕
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {TOOLS.map((t) => (
-          <button
-            key={t.v}
-            onClick={() => pick(t.v)}
-            className={`rounded-full border px-5 py-2 text-base transition ${t.v === tool ? 'border-ink bg-ink text-white' : 'border-line bg-card hover:border-ink/40'}`}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {TOOLS.map((t) => {
+          const on = t.v === tool;
+          return (
+            <button
+              key={t.v}
+              onClick={() => pick(t.v)}
+              className={`group flex items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left transition ${
+                on ? `${t.on} shadow-md ring-4` : 'border-line bg-card hover:-translate-y-0.5 hover:shadow-md'
+              }`}
+            >
+              <span className={`text-3xl transition ${on ? 'scale-110' : 'grayscale-[30%] group-hover:scale-110'}`}>{t.icon}</span>
+              <span className="min-w-0">
+                <span className="block text-base font-black">{t.name}</span>
+                <span className="block truncate text-xs text-muted">{t.tip}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      <Stage big={big} onClose={() => setBig(false)}>
-        <ErrorBoundary key={tool} label={`「${cur.label}」`} compact>
+      <Stage big={big} tone={cur.tone} onClose={() => setBig(false)}>
+        <ErrorBoundary key={tool} label={`「${cur.name}」`} compact>
         {needStudents && !students.length ? (
           <Empty>還沒有學生，先到「班級名單」新增。</Empty>
         ) : tool === 'lottery' ? (
