@@ -9,6 +9,7 @@ import {
   loadBroadcast,
   CALL_MODES,
   NAME_ONLY,
+  onVoiceIssue,
   preview,
   previewClip,
   RECORD_MAX_MS,
@@ -44,6 +45,18 @@ export function Broadcast({ cls }: { cls: ClassInfo }) {
   const [multi, setMulti] = useState(false); // 多選：先勾好幾位，再一起廣播（v0.7.1）
   const [picked, setPicked] = useState<number[]>([]);
   const hideTimer = useRef<number>();
+  const toast = useToast();
+
+  // 語音念不出來：自動換了別的語音，或全部都不行 → 跳提示（v0.15.6）
+  useEffect(
+    () =>
+      onVoiceIssue((i) =>
+        i.kind === 'fallback'
+          ? toast(`「${i.from}」念不出來，已自動改用「${i.to}」。想固定用這個，可以到「⚙ 聲音設定」選它。`)
+          : toast('電腦語音念不出來 😢 請確認喇叭有開，或到「⚙ 聲音設定」換一個語音再試試。', 'error'),
+      ),
+    [],
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && stop();

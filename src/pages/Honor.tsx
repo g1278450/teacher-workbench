@@ -48,7 +48,8 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
   const [undo, setUndo] = useState<Undo[]>([]);
   const [glow, setGlow] = useState<Set<number>>(new Set());
   const [modal, setModal] = useState<null | 'records' | 'rules' | 'sound' | 'import'>(null);
-  const [custom, setCustom] = useState({ label: '', n: 1 });
+  const [custom, setCustom] = useState({ label: '', n: '1' });
+  const numRef = useRef<HTMLInputElement>(null);
   const glowTimer = useRef<number>();
   useEffect(() => () => clearTimeout(glowTimer.current), []);
 
@@ -74,6 +75,12 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
     });
 
   /** 加印章或扣分 */
+  /** 點項目右邊的 ✎：把原因帶到上面的自訂框，游標停在分數讓老師改 */
+  const fillCustom = (i: HonorItem) => {
+    setCustom({ label: i.label, n: String(Math.abs(i.delta)) });
+    setTimeout(() => numRef.current?.focus(), 0);
+    numRef.current?.closest('.card')?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const give = async (label: string, delta: number) => {
     if (!sel.length) return toast('先點選學生（可以多選、全選或選小組）', 'error');
     if (!label.trim() || !delta) return;
@@ -270,6 +277,54 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
             ))}
           </div>
 
+          {tab !== 'reward' && (() => {
+            const plus = tab === 'stamp';
+            const n = Math.min(99, Math.max(1, Math.floor(Number(custom.n)) || 0));
+            const ok = !!custom.label.trim() && Number(custom.n) >= 1;
+            const submit = () => {
+              if (!ok) return;
+              void give(custom.label, plus ? n : -n);
+              setCustom({ label: '', n: '1' });
+            };
+            return (
+              <div className={`mb-4 rounded-xl border p-3 ${plus ? 'border-emerald-200 bg-emerald-50/40' : 'border-red-200 bg-red-50/40'}`}>
+                <div className="mb-1.5 text-xs font-bold text-muted">{plus ? '✏️ 自訂加分（原因、分數都可以改）' : '✏️ 自訂扣分（原因、分數都可以改）'}</div>
+                <input
+                  className="input mb-2 w-full py-1 text-sm"
+                  placeholder="原因（或點下面項目右邊的 ✎ 帶入）"
+                  value={custom.label}
+                  onChange={(e) => setCustom({ ...custom, label: e.target.value })}
+                  onKeyDown={(e) => e.key === 'Enter' && submit()}
+                />
+                <div className="flex items-center gap-1.5">
+                  <input
+                    ref={numRef}
+                    className="input w-14 py-1 text-center text-sm tabular-nums"
+                    inputMode="numeric"
+                    value={custom.n}
+                    onChange={(e) => setCustom({ ...custom, n: e.target.value.replace(/\D/g, '').slice(0, 2) })}
+                    onFocus={(e) => e.target.select()}
+                    onKeyDown={(e) => e.key === 'Enter' && submit()}
+                    aria-label="分數"
+                  />
+                  {[1, 2, 3, 5, 10].map((v) => (
+                    <button key={v} className="filter-btn px-2 py-0.5 text-xs" aria-pressed={custom.n === String(v)} onClick={() => setCustom({ ...custom, n: String(v) })}>
+                      {v}
+                    </button>
+                  ))}
+                  <button
+                    className={`ml-auto shrink-0 rounded-lg px-3 py-1 text-sm font-black text-white disabled:opacity-40 ${plus ? 'bg-emerald-600' : 'bg-red-500'}`}
+                    disabled={!ok}
+                    onClick={submit}
+                  >
+                    {plus ? '+' : '−'}
+                    {n}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
           {tab === 'stamp' &&
             stampGroups.map((g) => (
               <div key={g} className="mb-4">
@@ -278,7 +333,7 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
                   {cfg.stamps
                     .filter((i) => (i.group || '其他') === g)
                     .map((i) => (
-                      <ItemButton key={i.id} item={i} onClick={() => give(i.label, i.delta)} />
+                      <ItemButton key={i.id} item={i} onClick={() => give(i.label, i.delta)} onEdit={() => fillCustom(i)} />
                     ))}
                 </div>
               </div>
@@ -288,7 +343,7 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
             <div className="space-y-1.5">
               <p className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">先扣印章；印章不夠就拆 1 顆星（⭐−1、印章變 4 個）；星星也沒有了就變成「欠印章」，之後加分會先補欠的。</p>
               {cfg.deducts.map((i) => (
-                <ItemButton key={i.id} item={i} onClick={() => give(i.label, -Math.abs(i.delta))} />
+                <ItemButton key={i.id} item={i} onClick={() => give(i.label, -Math.abs(i.delta))} onEdit={() => fillCustom(i)} />
               ))}
             </div>
           )}
@@ -319,32 +374,6 @@ export function Honor({ cls, students }: { cls: ClassInfo; students: Student[] }
             </div>
           )}
 
-          {tab !== 'reward' && (
-            <div className="mt-4 border-t border-line pt-3">
-              <div className="mb-1.5 text-xs text-muted">{tab === 'stamp' ? '其他加分（不用存成項目）' : '自訂扣分與原因'}</div>
-              <div className="flex gap-2">
-                <input className="input py-1 text-sm" placeholder="原因" value={custom.label} onChange={(e) => setCustom({ ...custom, label: e.target.value })} />
-                <input
-                  className="input w-16 py-1 text-sm"
-                  type="number"
-                  min={1}
-                  value={custom.n}
-                  onChange={(e) => setCustom({ ...custom, n: Math.max(1, Number(e.target.value) || 1) })}
-                  aria-label="分數"
-                />
-                <button
-                  className="btn shrink-0 py-1 text-sm"
-                  disabled={!custom.label.trim()}
-                  onClick={() => {
-                    void give(custom.label, tab === 'stamp' ? custom.n : -custom.n);
-                    setCustom({ label: '', n: 1 });
-                  }}
-                >
-                  {tab === 'stamp' ? `+${custom.n}` : `-${custom.n}`}
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       </div>
 
@@ -435,27 +464,34 @@ function StudentCard({ s, h, on, glow, onClick }: { s: Student; h: StudentHonor;
   );
 }
 
-function ItemButton({ item, onClick }: { item: HonorItem; onClick: () => void }) {
+function ItemButton({ item, onClick, onEdit }: { item: HonorItem; onClick: () => void; onEdit?: () => void }) {
   const plus = item.delta > 0;
   const n = Math.abs(item.delta);
   return (
-    <button
-      onClick={onClick}
-      className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition hover:brightness-95 active:scale-[0.98] ${
-        plus ? 'border-emerald-200 bg-emerald-50/60' : 'border-red-200 bg-red-50/60'
-      }`}
-    >
-      <span className={`flex h-9 w-10 shrink-0 items-center justify-center rounded-lg text-base font-black text-white ${plus ? 'bg-emerald-600' : 'bg-red-500'}`}>
-        {plus ? '+' : '−'}
-        {n}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-medium">
-          {item.icon} {item.label}
+    <div className="flex items-stretch gap-1">
+      <button
+        onClick={onClick}
+        className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl border px-3 py-2 text-left transition hover:brightness-95 active:scale-[0.98] ${
+          plus ? 'border-emerald-200 bg-emerald-50/60' : 'border-red-200 bg-red-50/60'
+        }`}
+      >
+        <span className={`flex h-9 w-10 shrink-0 items-center justify-center rounded-lg text-base font-black text-white ${plus ? 'bg-emerald-600' : 'bg-red-500'}`}>
+          {plus ? '+' : '−'}
+          {n}
         </span>
-        {item.note && <span className="block truncate text-xs text-muted">{item.note}</span>}
-      </span>
-    </button>
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">
+            {item.icon} {item.label}
+          </span>
+          {item.note && <span className="block truncate text-xs text-muted">{item.note}</span>}
+        </span>
+      </button>
+      {onEdit && (
+        <button className="shrink-0 rounded-xl border border-line bg-card px-2 text-muted transition hover:border-ink/40 hover:text-ink" title="帶到上面，改分數再給" aria-label={`改分數：${item.label}`} onClick={onEdit}>
+          ✎
+        </button>
+      )}
+    </div>
   );
 }
 

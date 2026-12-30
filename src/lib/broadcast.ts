@@ -275,22 +275,71 @@ function voicesReady(timeout = 1500): Promise<void> {
   });
 }
 
-async function speakOne(text: string, p: VoicePrefs, alive: () => boolean): Promise<void> {
-  if (!speechOk() || !text.trim()) return;
-  await voicesReady();
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (!alive()) return;
-    if ((await speakOnce(text, p)) === 'ok') return;
-    if (!alive()) return; // 是老師按了別的廣播打斷的，不用重念
-    speechSynthesis.cancel();
-    await wait(200);
-  }
+// v0.15.6 修 Edge：線上的「Natural」語音偶爾念不出來（特別是有表情符號的自訂口令）
+// → 念不出來就自動換這台電腦的其他台灣語音，並跳提示；全部都不行也會跳提示
+export type VoiceIssue = { kind: 'fallback'; from: string; to: string } | { kind: 'fail' };
+const issueListeners = new Set<(i: VoiceIssue) => void>();
+export function onVoiceIssue(f: (i: VoiceIssue) => void) {
+  issueListeners.add(f);
+  return () => void issueListeners.delete(f);
+}
+const emitIssue = (i: VoiceIssue) => issueListeners.forEach((f) => f(i));
+const badVoices = new Set<string>(); // 這次開網頁念不出來的語音，之後直接跳過
+
+/** 表情符號、裝飾符號電腦語音念不出來（Edge 還會整句失敗），念之前拿掉 */
+export function cleanSpeech(text: string) {
+  return text
+    .replace(/\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{200D}\u{20E3}]/gu, ' ')
+    .replace(/[★☆♪♫♥❤✓✔✗✘※→←↑↓]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-function speakOnce(text: string, p: VoicePrefs): Promise<'ok' | 'fail'> {
+/** 依序試的語音：選定的 → 這台電腦內建的台灣語音 → 其他台灣語音 → 其他中文 → 瀏覽器預設 */
+function voiceCandidates(uri: string): (SpeechSynthesisVoice | null)[] {
+  const all = speechSynthesis.getVoices();
+  const first = pickVoice(uri);
+  const tw = all.filter(isTaiwan);
+  const list = [
+    first,
+    ...tw.filter((v) => v.localService),
+    ...tw,
+    ...all.filter((v) => /^zh/i.test(v.lang) && !isTaiwan(v)),
+  ].filter((v, i, a) => v && a.indexOf(v) === i && !(i > 0 && badVoices.has(v.voiceURI)));
+  return [...list, null];
+}
+const voiceLabel = (v: SpeechSynthesisVoice | null) => (v ? v.name.replace(/^Microsoft\s+/i, '').replace(/\s*-\s*Chinese.*$/i, '') : '瀏覽器預設語音');
+
+async function speakOne(text: string, p: VoicePrefs, alive: () => boolean): Promise<void> {
+  text = cleanSpeech(text);
+  if (!speechOk() || !text) return;
+  await voicesReady();
+  const cands = voiceCandidates(p.voice);
+  const chosen = cands[0];
+  for (let i = 0; i < cands.length; i++) {
+    const v = cands[i];
+    if (i === 0 && v && badVoices.has(v.voiceURI) && cands.length > 1) continue; // 已知念不出來，直接換
+    // 選定的語音試兩次（Chrome 偶爾第一次沒聲音），其他的各試一次
+    for (let attempt = 0; attempt < (i === 0 ? 2 : 1); attempt++) {
+      if (!alive()) return;
+      if ((await speakOnce(text, p, v)) === 'ok') {
+        if (i > 0 && chosen && !badVoices.has(chosen.voiceURI)) {
+          badVoices.add(chosen.voiceURI);
+          emitIssue({ kind: 'fallback', from: voiceLabel(chosen), to: voiceLabel(v) });
+        }
+        return;
+      }
+      if (!alive()) return; // 是老師按了別的廣播打斷的，不用重念
+      speechSynthesis.cancel();
+      await wait(200);
+    }
+  }
+  emitIssue({ kind: 'fail' });
+}
+
+function speakOnce(text: string, p: VoicePrefs, v: SpeechSynthesisVoice | null): Promise<'ok' | 'fail'> {
   return new Promise((res) => {
     const u = new SpeechSynthesisUtterance(text);
-    const v = pickVoice(p.voice);
     if (v) u.voice = v;
     u.lang = v?.lang ?? 'zh-TW';
     u.rate = p.rate;
@@ -354,18 +403,19 @@ export function chime(volume: number): Promise<void> {
 }
 
 let currentAudio: HTMLAudioElement | null = null;
-function playClip(src: string, volume: number): Promise<void> {
+/** 播老師錄的聲音；播不出來回傳 false（Edge 偶爾不支援某些錄音格式） */
+function playClip(src: string, volume: number): Promise<boolean> {
   return new Promise((res) => {
     const a = new Audio(src);
     a.volume = Math.min(1, Math.max(0, volume));
     currentAudio = a;
-    const done = () => {
+    const done = (ok: boolean) => {
       if (currentAudio === a) currentAudio = null;
-      res();
+      res(ok);
     };
-    a.onended = done;
-    a.onerror = done;
-    a.play().catch(done);
+    a.onended = () => done(true);
+    a.onerror = () => done(false);
+    a.play().catch(() => done(false));
   });
 }
 
@@ -411,8 +461,10 @@ export async function announce(call: Call, p: VoicePrefs): Promise<boolean> {
   }
   const cmd = call.command;
   if (cmd && cmd.id !== NAME_ONLY) {
-    if (cmd.audio) await playClip(cmd.audio, p.volume);
-    else await speak(cmd.text, p, alive);
+    if (cmd.audio) {
+      // 錄音播不出來，就改用電腦語音念文字
+      if (!(await playClip(cmd.audio, p.volume)) && alive() && cmd.text.trim()) await speak(cmd.text, p, alive);
+    } else await speak(cmd.text, p, alive);
   }
   return alive();
 }
