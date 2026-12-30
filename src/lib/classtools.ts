@@ -1,12 +1,14 @@
 // 課堂工具箱（v0.14.0）：抽籤、計時器、噪音計、隨機分組
 import { db, type ClassInfo, type Student } from '../db';
 import { todayStr } from './date';
+import type { CustomList } from './lottery';
 
 export const TOOLS_MODULE = 'classtools'; // 一個班一筆：不要同組的名單、上次分組
 
 export interface ToolsData {
   avoid: [number, number][]; // 不要分在同一組的兩位（學生 id）
   lastGroups?: { date: string; groups: number[][] };
+  lists?: CustomList[]; // 抽籤的自訂清單（v0.15.7）
 }
 const defaults = (): ToolsData => ({ avoid: [] });
 
