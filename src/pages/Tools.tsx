@@ -10,6 +10,7 @@ import { Timer } from './tools/Timer';
 import { Noise } from './tools/Noise';
 import { Groups } from './tools/Groups';
 import { Countdown } from './tools/Countdown';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 
 type Tool = 'lottery' | 'timer' | 'noise' | 'groups' | 'countdown';
 const TOOLS: { v: Tool; label: string; tip: string }[] = [
@@ -22,18 +23,21 @@ const TOOLS: { v: Tool; label: string; tip: string }[] = [
 const TOOL_KEY = 'twb-tool';
 
 export function Tools({ cls }: { cls: ClassInfo }) {
-  const [tool, setTool] = useState<Tool>(() => (localStorage.getItem(TOOL_KEY) as Tool) || 'lottery');
+  const [tool, setTool] = useState<Tool>(() => {
+    const v = localStorage.getItem(TOOL_KEY);
+    return TOOLS.some((t) => t.v === v) ? (v as Tool) : 'lottery';
+  });
   const [big, setBig] = useState(false);
   const students = useLiveQuery(() => db.students.where('classId').equals(cls.id!).sortBy('seatNo'), [cls.id]);
   const away = useLiveQuery(() => awayToday(cls), [cls.id]);
-  if (!students || !away) return null;
+  if (!students || !away) return <div className="py-16 text-center text-muted">工具箱準備中…</div>;
 
   const pick = (t: Tool) => {
     setTool(t);
     localStorage.setItem(TOOL_KEY, t);
   };
   const needStudents = tool === 'lottery' || tool === 'groups';
-  const cur = TOOLS.find((t) => t.v === tool)!;
+  const cur = TOOLS.find((t) => t.v === tool) ?? TOOLS[0];
 
   return (
     <div className="space-y-5">
@@ -60,6 +64,7 @@ export function Tools({ cls }: { cls: ClassInfo }) {
       </div>
 
       <Stage big={big} onClose={() => setBig(false)}>
+        <ErrorBoundary key={tool} label={`「${cur.label}」`} compact>
         {needStudents && !students.length ? (
           <Empty>還沒有學生，先到「班級名單」新增。</Empty>
         ) : tool === 'lottery' ? (
@@ -73,6 +78,7 @@ export function Tools({ cls }: { cls: ClassInfo }) {
         ) : (
           <Groups cls={cls} students={students} away={away} big={big} />
         )}
+        </ErrorBoundary>
       </Stage>
     </div>
   );

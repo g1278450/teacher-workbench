@@ -33,6 +33,7 @@ import { Daily } from './pages/Daily';
 import { Assistant } from './pages/Assistant';
 import { GateMessage, LoginPage } from './components/Cloud';
 import { useCloud } from './lib/sync';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 // 用網址 # 記住目前頁面，重新整理不會跳回首頁
 // claude.ai 保留了 #settings，所以設定頁的網址用 #setup
@@ -169,7 +170,9 @@ export default function App() {
           theme={theme}
           onTheme={setTheme}
         />
-        <main className="mx-auto max-w-6xl px-8 py-8">{content}</main>
+        <main className="mx-auto max-w-6xl px-8 py-8">
+          <ErrorBoundary key={`${page}-${cls.id}`}>{content}</ErrorBoundary>
+        </main>
       </div>
     </div>
   );
